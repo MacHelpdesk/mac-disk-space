@@ -31,11 +31,15 @@ A refused or failing `sizes 5` gives `sizes_rows=0 table_rows=0`, which the old 
 
 Several requirements describe what a model does when it follows SKILL.md or the agent definition. Their tests can only read those files, so each test parses the table or line it names and compares cells exactly (no substring match that lets 沒有 pass as 有, and arguments of commands compared, not dropped). Where even that is not the behavior, the requirement carries `No executable check:` with the reason.
 
+### The agent's table carries the freeable amount as one of two texts
+
+The issue's Expected asks the agent's table to state the freeable amount or "cannot estimate"; 0.2.0 left that column to the skill without saying so. The agent cannot know the amount in advance any better than the skill (APFS block sharing, local snapshots), so the column is a closed choice of two texts by kind, never a number. Alternative considered: leaving the column to the skill and recording the departure; rejected because the issue's Expected names the agent's table.
+
 ## Implementation Contract
 
 - `disk-space.sh candidates PATH`: prints `origin<TAB>path<TAB>kind<TAB>command<TAB>reason` for every valid shipped or personal line whose path expands to PATH; exit 0 when at least one line printed, 3 when none; malformed lines reported on stderr and skipped. Bash 3.2, no new dependency. `candidates` without an argument keeps its output and exit status.
 - Agent report: sections `Signals` (probe lines, then `df -k /` under a label), `Matched entries`, `Candidates` (or one sentence when `sizes` printed no row), `Failed commands` (each failed or refused command with its status and error, or `none`), and the plain-text last line `sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>`.
-- Skill: the count table has the six cases of the count-comparison Example; Step 3 and row 1 of the table of things asked first name `disk-space.sh candidates <path>`; fallback case 2 names the missing agent type.
+- Skill: the count table has the five rows of the count-comparison Example; Step 3 and row 1 of the table of things asked first name `disk-space.sh candidates <path>`; fallback case 2 names the missing agent type.
 - Acceptance: all tests pass under `/bin/bash`; `spec-change.py links --base 0cd8542` prints `ok` after the archive commit; `scripts/check-privacy.sh` passes.
 - Out of scope: hooks, display escaping, new real-Mac runs, edits outside this repository.
 

@@ -80,6 +80,12 @@ fc="$(awk '/^### Failed commands$/ { on = 1; next } on && /^### / { exit } on { 
 printf '%s\n' "$fc" | grep -qF '`none`' && ok || bad "Failed commands does not say what to write when nothing failed"
 printf '%s\n' "$fc" | grep -qF '結束碼 3' && ok || bad "Failed commands does not exempt match exiting 3"
 
+# spec-example: disk-space-agent / columns of the agent's table
+cand_header="$(awk '/^### Candidates$/ { on = 1; next } on && /^### / { exit } on && /^\| #/ { print; exit }' "$A")"
+[ "$cand_header" = '| # | 位置 | 大小（GB） | 種類 | 是什麼、刪了會失去什麼 | 清理指令 | 來源 | 僅線上（GB） | 可釋放量 |' ] && ok || bad "Candidates header is '$cand_header'"
+rule="$(awk '/^### Candidates$/ { on = 1; next } on && /^### / { exit } on' "$A" | grep '^- 「可釋放量」')"
+printf '%s\n' "$rule" | grep -qF '`cloud-sync` 的列寫「改成僅線上才拿得回本機那一份」' && printf '%s\n' "$rule" | grep -qF '其他列一律寫「無法估計（清了才知道）」' && ok || bad "freeable-amount rule is not the two closed texts: $rule"
+
 # the agent never acts and never asks
 no="$(section '## 不做' "$A")"
 for phrase in '不清理' '不改任何設定' '不寫任何檔案' '不決定' '拒絕'; do
