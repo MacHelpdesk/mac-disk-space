@@ -59,19 +59,6 @@ Read-only measurement of where the space of a Mac's internal disk went: APFS con
 | still running at 60 s | `not-measured` |
 | run reached 300 s before this location started | `not-measured` |
 
-
-<!-- @trace
-source: fix-disk-space-stop-and-count
-updated: 2026-11-23
-code:
-  - CLAUDE.md
-  - plugin/.claude-plugin/plugin.json
-  - plugin/agents/disk-space-measure.md
-  - README.md
-  - plugin/skills/disk-space/SKILL.md
-  - CHANGELOG.md
--->
-
 ---
 ### Requirement: Cloud-synced locations report local footprint only
 
@@ -81,6 +68,13 @@ For locations of kind `cloud-sync`, `sizes` SHALL report the space the files occ
 
 - **WHEN** a `cloud-sync` location holds 10 GB of downloaded files and 50 GB of online-only placeholders
 - **THEN** its row reports 10 GB on this Mac and marks the placeholders as already online-only
+
+##### Example: local footprint and online-only share
+
+| Location | du of the location | Online-only placeholders | Row |
+| -------- | ------------------ | ------------------------ | --- |
+| `cloud-sync` folder | 10 GB | 50 GB | size `10`, online-only column `50` |
+| `cache` folder | 24 GB | none | size `24`, online-only column empty |
 
 ---
 ### Requirement: Unsafe paths are escaped
@@ -97,18 +91,13 @@ For locations of kind `cloud-sync`, `sizes` SHALL report the space the files occ
 - **WHEN** a matched folder is named `$(x) Library`
 - **THEN** its row carries the kind `unsafe_<kind>` and the escaped path, and no other row is marked unsafe
 
+##### Example: escaped and plain paths
 
-<!-- @trace
-source: fix-disk-space-stop-and-count
-updated: 2026-11-23
-code:
-  - CLAUDE.md
-  - plugin/.claude-plugin/plugin.json
-  - plugin/agents/disk-space-measure.md
-  - README.md
-  - plugin/skills/disk-space/SKILL.md
-  - CHANGELOG.md
--->
+| Folder matched by a `*` pattern | Kind column | Path column |
+| ------------------------------- | ----------- | ----------- |
+| `Alpha Library` | `download` | the path unchanged |
+| `$(x) Library` | `unsafe_download` | escaped with `printf %q`, measured by its raw path |
+| a name holding a tab | `unsafe_cache` | escaped, and the row still has 7 fields |
 
 ---
 ### Requirement: Other processes' command lines are never printed
@@ -119,3 +108,9 @@ No subcommand SHALL print the full command line of another process. When a signa
 
 - **WHEN** the probe reports high swap use
 - **THEN** its output contains no process arguments
+
+##### Example: a process with a marker in its arguments
+
+- **GIVEN** a process whose arguments hold a unique marker string runs during the test
+- **WHEN** `probe`, `list`, `validate`, `candidates` and `sizes` run
+- **THEN** the marker string appears in none of their outputs

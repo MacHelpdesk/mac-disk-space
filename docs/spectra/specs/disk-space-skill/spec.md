@@ -15,6 +15,17 @@ After measuring, the skill SHALL present one table in which each candidate is on
 - **WHEN** a package-manager cache is listed and its freeable amount cannot be known in advance
 - **THEN** its row shows `cannot estimate` and says the amount is known only after cleaning
 
+##### Example: columns of the per-row table
+
+| Column in SKILL.md Step 2 | Holds |
+| ------------------------- | ----- |
+| # | row number the user names |
+| 位置 | the path |
+| 大小 | the size, or `not-measured` |
+| 是什麼、刪了會失去什麼 | the reason field |
+| 清理方式 | the command and who acts, from the boundary tables |
+| 能拿回多少 | the freeable amount, or 無法估計（清了才知道） |
+
 ---
 ### Requirement: Act only on rows the user names
 
@@ -24,6 +35,14 @@ The skill SHALL act only on the rows the user names in this conversation, one ro
 
 - **WHEN** the user answers "clean rows 1 and 3" and row 2 is of the same kind as row 1
 - **THEN** the skill cleans rows 1 and 3 only and reports free space before and after each
+
+##### Example: steps for one named row
+
+| Step in SKILL.md Step 3 | Action |
+| ----------------------- | ------ |
+| 1 | `df -k /` |
+| 2 | re-read the row with `disk-space.sh candidates <path>` when it has a command, then do the row's action |
+| 3 | `df -k /`, both values shown to the user |
 
 ---
 ### Requirement: Things the skill does directly
@@ -60,6 +79,14 @@ The skill SHALL ask in this conversation, and act only on a yes, for exactly the
 - **WHEN** the user agrees to delete local snapshots
 - **THEN** the skill opens a Terminal window with the command typed in, the user types the password there, and the skill measures free space afterwards
 
+##### Example: rows of the table of things asked first
+
+| Row | Action |
+| --- | ------ |
+| 1 | the cleaning command of a `cache`, `download` or `build` row, as `disk-space.sh candidates <path>` prints it |
+| 2 | `disk-space.sh online-only <path>` inside iCloud Drive or Dropbox |
+| 3 | deleting Time Machine local snapshots |
+
 ---
 ### Requirement: Things left to the user
 
@@ -75,6 +102,16 @@ The skill SHALL only explain the steps, and not perform them, for: deleting the 
 - **WHEN** a virtual machine image of kind `personal` is the largest row
 - **THEN** the skill shows its size and what deleting it loses, offers no command, and leaves the decision and the action to the user
 
+##### Example: rows of the table of things left to the user
+
+| Row | Action |
+| --- | ------ |
+| 1 | deleting the user's own files, including `personal` rows |
+| 2 | deleting `cache`, `download` or `build` rows whose command field is empty |
+| 3 | quitting applications, virtual machines or sessions |
+| 4 | online-only for OneDrive and Google Drive |
+| 5 | administrator actions in `system` rows other than local snapshots |
+
 ---
 ### Requirement: Things the skill never does
 
@@ -84,6 +121,12 @@ The skill SHALL NOT: delete or modify any file inside a `cloud-sync` location; r
 
 - **WHEN** the user asks the skill to delete a cloud-synced folder to free space
 - **THEN** the skill refuses deletion, explains that the deletion would sync to the cloud, and offers online-only instead
+
+##### Example: the never list agrees with the knowledge base
+
+- **GIVEN** `plugin/data/problems.json` holds a `never` list of 5 items
+- **WHEN** the items of the 不做 list in SKILL.md are counted
+- **THEN** there are 5, and SKILL.md states the count as 一共五項
 
 ---
 ### Requirement: Measurement is delegated to the agent
@@ -100,27 +143,32 @@ No executable check: dispatching is a tool call made by the model reading the sk
 ---
 ### Requirement: The skill checks the agent's counts
 
-Before presenting the table the skill SHALL count the rows of the `Candidates` table it received and compare the count with `sizes_rows` on the counts line. When they are equal the skill SHALL continue. When they differ, or the counts line is missing, the skill SHALL tell the user which numbers differ and SHALL use the fallback.
+Before presenting the table the skill SHALL count the rows of the `Candidates` table it received, not counting the header line or the separator line, and compare the count with `sizes_rows` on the counts line. It SHALL continue only when the counts line is present, the two numbers are equal, `sizes_rows` is greater than 0, and `failed` is 0. Otherwise it SHALL tell the user what did not hold (which numbers differ, that the line is missing, that `sizes` printed no row, or which commands failed with their errors) and SHALL use the fallback.
 
 #### Scenario: The table lost rows
 
 - **WHEN** the counts line says `sizes_rows=40` and the table the skill received has 37 rows
 - **THEN** the skill tells the user that 40 rows were measured and 37 were returned, and measures in the main conversation
 
+#### Scenario: sizes failed inside the agent
+
+- **WHEN** the counts line says `sizes_rows=0 table_rows=0` and `failed=1`, with `sizes 5` under `Failed commands`
+- **THEN** the skill tells the user that `sizes 5` failed and why, and measures in the main conversation
+
 ##### Example: count comparison
 
-| sizes_rows | Rows received | Counts line present | Result |
-| ---------- | ------------- | ------------------- | ------ |
-| 12 | 12 | yes | continue |
-| 40 | 37 | yes | fallback |
-| 12 | 12 | no | fallback |
-
-No executable check: the comparison is made by the model reading the skill; the test checks that the skill text states the three cases of this table.
+| Counts line | failed | sizes_rows | Rows counted | Result |
+| ----------- | ------ | ---------- | ------------ | ------ |
+| present | 0 | greater than 0 | equal to sizes_rows | continue |
+| missing | any | any | any | fallback |
+| present | not 0 | any | any | fallback |
+| present | 0 | 0 | any | fallback |
+| present | 0 | greater than 0 | not equal to sizes_rows | fallback |
 
 ---
 ### Requirement: Fallback to measuring in the main conversation
 
-The skill SHALL measure in the main conversation, by running `disk-space.sh probe`, `disk-space.sh match` with `disk-space.sh show <id>`, and `disk-space.sh sizes 5` itself, in exactly these cases: the user declines the dispatch; the Agent tool is not available in the session; the agent returns an error or no report; the count check fails. This list is closed. Before measuring it SHALL tell the user in one sentence that it measures in the main conversation and why. The commands of the fallback SHALL be the same subcommands the agent definition lists.
+The skill SHALL measure in the main conversation, by running `disk-space.sh probe`, `disk-space.sh match` with `disk-space.sh show <id>`, and `disk-space.sh sizes 5` itself, in exactly these cases: the user declines the dispatch; the Agent tool is not available in the session, or the agent type `mac-disk-space:disk-space-measure` is not found; the agent returns an error or no report; the count check fails. This list is closed. Before measuring it SHALL tell the user in one sentence that it measures in the main conversation and why. The commands of the fallback SHALL be the same commands, with the same arguments, that the agent definition lists.
 
 #### Scenario: The Agent tool is not available
 
@@ -129,18 +177,35 @@ The skill SHALL measure in the main conversation, by running `disk-space.sh prob
 
 ##### Example: fallback and agent command lists agree
 
-- **GIVEN** the agent definition lists the subcommands probe, match, show and sizes
-- **WHEN** the subcommands named in the skill's fallback steps are collected
-- **THEN** the two sets are equal
+- **GIVEN** the agent definition lists `disk-space.sh probe`, `disk-space.sh match`, `disk-space.sh show <id>` and `disk-space.sh sizes 5`
+- **WHEN** the `disk-space.sh` commands with their arguments are collected from the skill's fallback section
+- **THEN** the two sets are equal, so `sizes` without `5` or with another number does not match
 
 ---
 ### Requirement: Agent verification record
 
-The documentation SHALL mark the agent as verified only when one run on a real Mac, dispatched from the skill, records all four of these: the row count of the returned table equals the row count `sizes` printed; the agent's transcript contains only commands from its closed list; whether permission prompts appeared inside the agent and how many; the macOS version and the Claude Code version. When any of the four is missing the documentation SHALL mark the agent as unverified. This list is closed.
+The documentation SHALL mark the agent as verified only when one run on a real Mac, dispatched from the skill, records all four of these: the row count of the returned table equals the row count `sizes` printed; the agent's transcript contains only commands from its closed list; whether permission prompts appeared inside the agent and how many; the macOS version and the Claude Code version. When any of the four is missing the documentation SHALL mark the agent as unverified. This list is closed. A statement in the verification row SHALL be one read from a run's transcript; what the transcripts do not show SHALL be written as not recorded.
 
 #### Scenario: The run did not record permission prompts
 
 - **WHEN** a real-Mac run records the row counts, the transcript check and the versions, and does not record whether permission prompts appeared
 - **THEN** the README verification table marks the agent as unverified
 
-No executable check: the record is written by a person after a run on a real Mac; the test checks that the README verification table has a row for the agent whose status is one of verified or unverified.
+##### Example: status follows the four items
+
+| Agent row in README.md and SKILL.md | Status the row must start with |
+| ----------------------------------- | ------------------------------ |
+| any of the four items written as 沒有量到 | 未驗證 |
+| all four recorded | 已實測 |
+
+---
+### Requirement: The skill re-reads a row before running its command
+
+Before running the cleaning command of a row, the skill SHALL run `disk-space.sh candidates <path>` with the row's path and SHALL use the kind, command and origin that the script prints, not the ones in the agent's table. When the script prints no line, the skill SHALL NOT run a command for that row and SHALL tell the user the row is not in the candidate list. When the script prints more than one line, the skill SHALL show each line's command in full and ask which one, if any, to run. When the script's kind, command or origin differs from the table, the skill SHALL tell the user what differed and SHALL treat the row by the script's values. When the script's origin is `local`, the skill SHALL show the full command before asking.
+
+#### Scenario: The agent's table changed a command
+
+- **WHEN** the table shows `uv cache prune --all` for `~/.cache/uv` and `disk-space.sh candidates` prints `uv cache prune`
+- **THEN** the skill tells the user the two differ, and asks about running `uv cache prune` only
+
+No executable check: which command the skill runs is decided by the model reading SKILL.md during a conversation; the lookup itself is checked through the knowledge-base Example "lookups", and tests/test_skill.sh checks that SKILL.md Step 3 and row 1 of the table of things asked first name `disk-space.sh candidates`.
