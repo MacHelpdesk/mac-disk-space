@@ -39,5 +39,41 @@ awk -F'\t' '$2 == "cloud-sync" && $1 ~ /Dropbox/' plugin/data/candidates.tsv | g
 # every kind that can lack a command has a row in the boundary tables for that case
 grep -q '指令欄是空的列' "$S" && ok || bad "no rule for cache/download/build rows without a command"
 
+# section HEADING: the lines under a "## " heading up to the next "## " heading
+section() { awk -v h="$1" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' "$S"; }
+# row_cell2 HEADING N: numbered row N of the table under a "### " heading
+row_cell2() { awk -v h="$1" -v n="$2" 'index($0, h) == 1 { on = 1; next } on && /^### / { exit } on && index($0, "| " n " |") == 1 { print; exit }' "$S"; }
+
+# spec-example: disk-space-skill / columns of the per-row table
+header="$(section '## Step 2' | grep '^| #' | head -n 1)"
+[ "$header" = '| # | 位置 | 大小 | 是什麼、刪了會失去什麼 | 清理方式 | 能拿回多少 |' ] && ok || bad "Step 2 table header is '$header'"
+section '## Step 2' | grep -qF '先講「清單只決定要量哪裡，不決定可以刪」' && ok || bad "Step 2 does not say the list decides where to measure first"
+
+# spec-example: disk-space-skill / steps for one named row
+steps="$(section '## Step 3' | grep '^[0-9]\. ')"
+[ "$(printf '%s\n' "$steps" | grep -c .)" = 3 ] && ok || bad "Step 3 does not have exactly three steps"
+printf '%s\n' "$steps" | sed -n 1p | grep -q '^1\. `df -k /`' && ok || bad "Step 3 step 1 is not df -k /"
+printf '%s\n' "$steps" | sed -n 2p | grep -qF '`disk-space.sh candidates <路徑>`' && ok || bad "Step 3 step 2 does not re-read the row with candidates"
+printf '%s\n' "$steps" | sed -n 3p | grep -q '^3\. `df -k /`' && ok || bad "Step 3 step 3 is not df -k /"
+
+# spec-example: disk-space-skill / rows of the table of things asked first
+[ "$(table_rows "### 先問")" = 3 ] && ok || bad "table of things asked first does not have 3 rows"
+row_cell2 "### 先問" 1 | grep -qF '`disk-space.sh candidates <路徑>`' && ok || bad "asked-first row 1 does not take the command from disk-space.sh candidates"
+row_cell2 "### 先問" 1 | grep -qF '`cache`、`download`、`build`' && ok || bad "asked-first row 1 does not name the three kinds"
+row_cell2 "### 先問" 2 | grep -qF 'disk-space.sh online-only <路徑>' && ok || bad "asked-first row 2 is not online-only"
+row_cell2 "### 先問" 3 | grep -qF '刪除時光機本機快照' && ok || bad "asked-first row 3 is not deleting local snapshots"
+
+# spec-example: disk-space-skill / rows of the table of things left to the user
+[ "$(table_rows "### 只說明步驟")" = 5 ] && ok || bad "table of things left to the user does not have 5 rows"
+row_cell2 "### 只說明步驟" 1 | grep -qF '`personal`' && ok || bad "left-to-user row 1 does not name personal rows"
+row_cell2 "### 只說明步驟" 2 | grep -qF '指令欄是空的列' && ok || bad "left-to-user row 2 is not rows without a command"
+row_cell2 "### 只說明步驟" 3 | grep -qF '關掉程式' && ok || bad "left-to-user row 3 is not quitting programs"
+row_cell2 "### 只說明步驟" 4 | grep -qF 'OneDrive、Google Drive' && ok || bad "left-to-user row 4 is not the unverified services"
+row_cell2 "### 只說明步驟" 5 | grep -qF '`system`' && ok || bad "left-to-user row 5 is not system rows"
+
+# spec-example: disk-space-skill / the never list agrees with the knowledge base
+[ "$never_kb" = 5 ] && [ "$never_skill" = 5 ] && ok || bad "never list: problems.json has $never_kb, SKILL.md has $never_skill, want 5"
+grep -q '一共五項' "$S" && ok || bad "SKILL.md does not state 一共五項"
+
 echo "test_skill: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

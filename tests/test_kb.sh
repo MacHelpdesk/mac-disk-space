@@ -14,6 +14,7 @@ ok()  { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL: $1"; }
 ids() { cut -f1 | sort | tr '\n' ' '; }
 
+# spec-example: disk-space-knowledge-base / values validate rejects
 # Knowledge base schema and closed lists
 /bin/bash "$TOOL" validate >/dev/null 2>&1 && ok || bad "fixture knowledge base does not validate"
 sed 's/"class": "ask"/"class": "sometimes"/' "$FX/kb_basic.json" > "$TMPD/badclass.json"
@@ -28,6 +29,7 @@ printf 'container_free_pct=1\nlocal_snapshots=3\n' > "$TMPD/s1"
 got="$(/bin/bash "$TOOL" match "$TMPD/s1" | ids)"
 [ "$got" = "fixture-nearly-full fixture-snapshots " ] && ok || bad "match got '$got'"
 
+# spec-example: disk-space-knowledge-base / absent and unknown signals
 # Unknown signals never match: snapshot count absent
 printf 'container_free_pct=30\n' > "$TMPD/s2"
 /bin/bash "$TOOL" match "$TMPD/s2" >/dev/null; rc=$?
@@ -54,6 +56,7 @@ done
 
 
 # ---- candidates.tsv (Candidate list kinds; Candidate rows carry their cleaning command)
+# spec-example: disk-space-knowledge-base / candidate lines validate rejects
 export DISK_SPACE_CANDIDATES="$FX/candidates_basic.tsv"
 export DISK_SPACE_LOCAL_CANDIDATES="$TMPD/none.tsv"
 /bin/bash "$TOOL" validate >/dev/null 2>&1 && ok || bad "fixture candidates do not validate"
@@ -70,6 +73,7 @@ for k in cloud-sync personal system; do
 done
 
 # ---- Personal additions never hide shipped entries
+# spec-example: disk-space-knowledge-base / broken and valid personal files
 printf '{ not json' > "$TMPD/broken.json"
 n="$(DISK_SPACE_LOCAL_KB="$TMPD/broken.json" /bin/bash "$TOOL" list 2>/dev/null | awk -F'\t' '$3=="shipped"' | wc -l | tr -d ' ')"
 [ "$n" -eq 3 ] && ok || bad "broken personal kb hid shipped entries ($n listed)"
@@ -95,6 +99,31 @@ DISK_SPACE_LOCAL_KB="$TMPD/local.json" /bin/bash "$TOOL" list | awk -F'\t' '$1 =
 show="$(DISK_SPACE_LOCAL_KB="$TMPD/local.json" /bin/bash "$TOOL" show my-entry)"
 printf '%s\n' "$show" | grep -q '不論 class 寫什麼' && ok || bad "show of a personal entry does not say to ask first"
 printf '%s\n' "$show" | grep -q '執行前先問' && ok || bad "show of a personal entry does not mark its confirm commands"
+
+# ---- Candidate lookup by measured path
+# spec-example: disk-space-knowledge-base / lookups
+LH="$TMPD/lookup-home"; mkdir -p "$LH/.cache/uv" "$LH/cloud-A" "$LH/mine"
+printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n~/cloud-*\tcloud-sync\t\tsynced folder\n~/Parallels\tpersonal\t\tvirtual machines\n' > "$TMPD/lookup.tsv"
+printf '~/mine\tcache\tmy-clean --all\tmy cache\n' > "$TMPD/lookup.local.tsv"
+lookup() { HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/lookup.local.tsv" /bin/bash "$TOOL" candidates "$@"; }
+out="$(lookup "$LH/.cache/uv")"; rc=$?
+[ "$out" = "$(printf 'shipped\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && ok || bad "lookup of the uv path printed '$out'"
+[ "$rc" -eq 0 ] && ok || bad "lookup of the uv path exited $rc"
+out="$(lookup "$LH/cloud-A")"; rc=$?
+[ "$out" = "$(printf 'shipped\t~/cloud-*\tcloud-sync\t\tsynced folder')" ] && [ "$rc" -eq 0 ] && ok || bad "lookup through a * pattern printed '$out' (exit $rc)"
+out="$(lookup "$LH/elsewhere")"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "lookup of an unlisted path printed '$out' (exit $rc), want nothing and 3"
+out="$(lookup "$LH/mine")"; rc=$?
+[ "$out" = "$(printf 'local\t~/mine\tcache\tmy-clean --all\tmy cache')" ] && [ "$rc" -eq 0 ] && ok || bad "lookup of a personal path printed '$out' (exit $rc)"
+# a prefix of a listed path is not that path
+out="$(lookup "$LH/.cache")"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "lookup of a parent folder printed '$out' (exit $rc)"
+# nor is a folder inside it
+out="$(lookup "$LH/.cache/uv/sub")"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "lookup of a folder inside a listed path printed '$out' (exit $rc)"
+# without an argument candidates keeps printing every line and exits 0
+n="$(lookup | wc -l | tr -d ' ')"
+[ "$n" -eq 4 ] && ok || bad "candidates without an argument printed $n lines, want 4"
 
 echo "test_kb: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

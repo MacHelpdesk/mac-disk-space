@@ -24,7 +24,7 @@ No tool in the MacHelpdesk series ships a subagent yet.
 
 - The weekly background measurement and its notification (decisions 6 to 8 of MacHelpdesk/mac-helpdesk#9).
 - Reducing the number of rows `sizes` prints (MacHelpdesk/mac-disk-space#1).
-- Mechanical enforcement of the read-only boundary inside the agent; the platform offers no per-command restriction for plugin subagents.
+- Mechanical enforcement of the read-only boundary inside the agent. (Corrected 2026-11-27, MacHelpdesk/mac-disk-space#3: this line first said the platform offers no per-command restriction for plugin subagents. The Claude Code hooks documentation says a plugin's `hooks/hooks.json` runs inside subagents with `agent_type` in the `PreToolUse` input; this plugin does not use one yet, MacHelpdesk/mac-disk-space#8.)
 - A second entry point: the agent is not documented as something users call by themselves.
 - Rejected: `context: fork` on the skill (the skill could no longer ask the user); the agent writing the measurement record (it would need a file-writing tool); returning raw output unchanged (the output would return to the main conversation); the models `haiku` and `inherit`.
 
@@ -73,7 +73,7 @@ The record needs the free space before and after each cleaning action, which onl
 
 ## Risks / Trade-offs
 
-- [The agent runs a command outside its list] → no file-writing tool; closed list in its body; transcript read on the real-Mac run; documentation states that the boundary is not enforced by the platform.
+- [The agent runs a command outside its list] → no file-writing tool; closed list in its body; transcript read on the real-Mac run; documentation states that the boundary is not enforced by a hook in this plugin.
 - [The agent drops or rewrites rows] → counts line and row comparison; fallback on mismatch.
 - [A permission prompt appears inside the agent during a 300-second run] → unmeasured; the real-Mac run records whether and how often prompts appear.
 - [The two command lists drift] → test comparing the agent's list with the skill's fallback steps.

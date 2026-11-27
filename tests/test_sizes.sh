@@ -41,6 +41,7 @@ out="$(/bin/bash "$TOOL" sizes 0)"
 elapsed=$(( $(date +%s) - start ))
 
 # Candidate sizes have time limits
+# spec-example: disk-space-probe / limits
 [ "$(row "$H/.cache/uv" | cut -f1)" = 24 ] && ok || bad "uv row: $(row "$H/.cache/uv")"
 [ "$(row "$H/.cache/uv" | cut -f4)" = "uv cache prune" ] && ok || bad "uv command missing"
 [ "$(row "$H/.cache/uv" | cut -f6)" = shipped ] && ok || bad "uv origin missing"
@@ -50,16 +51,19 @@ printf '%s\n' "$out" | grep -q "$H/unlisted" && bad "an unlisted folder was meas
 printf '%s\n' "$out" | grep -q "$H/missing" && bad "a missing location was printed" || ok
 
 # Cloud-synced locations report local footprint only
+# spec-example: disk-space-probe / local footprint and online-only share
 [ "$(row "$H/cloud" | cut -f1)" = 10 ] && ok || bad "cloud footprint: $(row "$H/cloud")"
 [ "$(row "$H/cloud" | cut -f7)" = 50 ] && ok || bad "cloud online-only share: $(row "$H/cloud")"
 [ -z "$(row "$H/.cache/uv" | cut -f7)" ] && ok || bad "a non-cloud row has an online-only share"
 
 # Unsafe paths are escaped (raw path measured, escaped on output)
+# spec-example: disk-space-probe / escaped and plain paths
 [ "$(row "$TMPD/shared/Alpha Library" | cut -f2)" = download ] && ok || bad "Alpha Library: $(row "$TMPD/shared/Alpha Library")"
 n="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | wc -l | tr -d ' ')"
 [ "$n" -eq 1 ] && ok || bad "want one unsafe row, got $n"
 printf '%s\n' "$out" | grep -qF '$(x) Library' && bad "metacharacter path printed unescaped" || ok
 [ "$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | cut -f1)" = 2 ] && ok || bad "unsafe row was not measured by its raw path"
+[ "$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | cut -f2)" = unsafe_download ] && ok || bad "unsafe row kind is not unsafe_download"
 
 # MIN_GB drops small measured rows, never not-measured rows
 out="$(/bin/bash "$TOOL" sizes 20)"

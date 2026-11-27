@@ -1,6 +1,6 @@
 ---
 name: disk-space-measure
-description: 由 disk-space skill 派出，量測 Mac 內建磁碟的空間去向並對照知識庫，交回一份逐項的報告。只跑唯讀指令：不清理、不改設定、不寫檔。不要直接叫它清理空間；清理由 disk-space skill 在主對話逐項問過使用者之後做。
+description: 只由 disk-space skill 在它的量測步驟派出，量測 Mac 內建磁碟的空間去向並對照知識庫，交回一份逐項的報告。使用者說磁碟快滿、要清空間時，先用 disk-space skill，不要直接派這個 agent：問使用者、清理與寫紀錄都在 skill 的主對話裡。它只跑定義檔列出的唯讀指令，不清理、不改設定、不寫檔。
 model: sonnet
 tools: Bash, Read
 ---
@@ -33,11 +33,11 @@ tools: Bash, Read
 
 ## 報告的格式
 
-依下面的順序，一份報告、四個部分。
+依下面的順序，一份報告、五個部分。
 
 ### Signals
 
-`probe` 印出的每一行，原樣貼上，不增不減、不改數字。`probe_result=partial` 時照實保留，並加一句「有來源讀不到，那些訊號沒有印出」。
+`probe` 印出的每一行，原樣貼上，不增不減、不改數字。`probe_result=partial` 時照實保留，並加一句「有來源讀不到，那些訊號沒有印出」。接著另起一小段，標明「`df -k /` 的輸出」，原樣貼上 `df -k /` 印出的內容。
 
 ### Matched entries
 
@@ -56,21 +56,25 @@ tools: Bash, Read
 - 「是什麼、刪了會失去什麼」是那一列的理由欄，原樣抄，不縮寫、不改寫、不另外加註解。
 - 指令欄是空的就留空，不要自己補指令。
 - 不合併列、不省略列、不依大小篩選、不加總。
+- `sizes` 沒有印出任何列（包括 `sizes 5` 失敗或被拒絕）時，不畫表，只寫一句「`sizes` 沒有印出任何列」。
+
+### Failed commands
+
+上面五個指令裡，每一個以非零結束碼結束或被拒絕的指令各一行：指令、結束碼或「被拒絕」、錯誤訊息原樣抄。`match` 結束碼 3 是沒有比對到，不算失敗。沒有失敗的指令時只寫 `none`。
 
 ### 核對數字
 
-報告的最後一行固定是這個形式：
+報告的最後一行固定是這個形式，直接寫成一行文字，不要放進程式碼區塊：
 
-```
-sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n>
-```
+sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>
 
-- `sizes_rows`：`sizes 5` 印出的列數。
-- `table_rows`：你的 Candidates 表的列數。
+- `sizes_rows`：`sizes 5` 印出的列數；沒有跑成就是 0。
+- `table_rows`：你的 Candidates 表的列數，不算表頭與分隔列；沒有畫表就是 0。
 - `not_measured`：其中大小是 `not-measured` 的列數。
 - `matched`：`match` 印出的條目數，沒有比對到是 0。
+- `failed`：Failed commands 列出的指令數。
 
-例：`sizes 5` 印出 3 列，其中 1 列是 `not-measured`，`match` 印出 2 筆，最後一行就是 `sizes_rows=3 table_rows=3 not_measured=1 matched=2`。
+例：`sizes 5` 印出 3 列，其中 1 列是 `not-measured`，`match` 印出 2 筆，沒有指令失敗，最後一行就是 `sizes_rows=3 table_rows=3 not_measured=1 matched=2 failed=0`。`sizes 5` 被拒絕、`match` 印出 1 筆、其他指令都成功時，Failed commands 列出 `sizes 5`，最後一行是 `sizes_rows=0 table_rows=0 not_measured=0 matched=1 failed=1`。
 
 兩個列數不同時，照實寫出兩個數字，不要為了讓它們相同而改表。主對話會自己數表格的列數來核對。
 

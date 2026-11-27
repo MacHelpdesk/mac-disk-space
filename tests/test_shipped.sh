@@ -20,6 +20,7 @@ nearly_full() { # free_pct free_gb -> yes|no
 /bin/bash "$TOOL" validate >/dev/null 2>&1 && ok || bad "shipped files do not validate: $(/bin/bash "$TOOL" validate 2>&1 | tail -3)"
 
 # threshold table (knowledge-base spec, Initial entries)
+# spec-example: disk-space-knowledge-base / thresholds
 [ "$(nearly_full 30 300)" = no ]  && ok || bad "30% / 300 GB matched nearly-full"
 [ "$(nearly_full 9 90)" = yes ]   && ok || bad "9% / 90 GB did not match nearly-full"
 [ "$(nearly_full 20 45)" = yes ]  && ok || bad "20% / 45 GB did not match nearly-full"

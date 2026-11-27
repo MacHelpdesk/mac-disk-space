@@ -56,13 +56,29 @@ grep -qF '/bin/bash <完整路徑> <子命令>' "$S" && ok || bad "skill does no
 section '## 只跑這五個指令' "$A" | grep -q '只放一個指令' && ok || bad "agent may chain commands"
 section '## 只跑這五個指令' "$A" | grep -q '不要診斷' && ok || bad "agent has no rule for a failed command"
 
+# outside_fences FILE: the lines of FILE that are not inside a ``` code block
+outside_fences() { awk '/^[[:space:]]*```/ { f = !f; next } !f { print }' "$1"; }
+# heading_line HEADING: the line number of a "### " heading in the agent definition
+heading_line() { grep -n "^### $1\$" "$A" | head -n 1 | cut -d: -f1; }
+
 # spec-example: disk-space-agent / counts line for three rows
-l1="$(grep -n '^### Signals' "$A" | head -n 1 | cut -d: -f1)"
-l2="$(grep -n '^### Matched entries' "$A" | head -n 1 | cut -d: -f1)"
-l3="$(grep -n '^### Candidates' "$A" | head -n 1 | cut -d: -f1)"
-[ -n "$l1" ] && [ -n "$l2" ] && [ -n "$l3" ] && [ "$l1" -lt "$l2" ] && [ "$l2" -lt "$l3" ] && ok || bad "report sections missing or out of order ($l1/$l2/$l3)"
-grep -qF 'sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n>' "$A" && ok || bad "no counts-line form"
-grep -qF 'sizes_rows=3 table_rows=3 not_measured=1 matched=2' "$A" && ok || bad "no worked counts-line example"
+# spec-example: disk-space-agent / counts line when sizes fails
+order=""
+for h in Signals 'Matched entries' Candidates 'Failed commands' 核對數字; do
+  order="$order $(heading_line "$h")"
+done
+set -- $order
+[ "$#" -eq 5 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ] && ok || bad "report sections missing or out of order:$order"
+form='sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>'
+outside_fences "$A" | grep -qF "$form" && ok || bad "counts-line form is missing or only inside a code block"
+# every counts line written in the definition, with numbers: exactly the two worked lines
+worked="$(grep -o 'sizes_rows=[0-9][0-9]* table_rows=[0-9][0-9]* not_measured=[0-9][0-9]* matched=[0-9][0-9]*[^`]*' "$A" | sort -u | tr '\n' '|')"
+want='sizes_rows=0 table_rows=0 not_measured=0 matched=1 failed=1|sizes_rows=3 table_rows=3 not_measured=1 matched=2 failed=0|'
+[ "$worked" = "$want" ] && ok || bad "worked counts lines are '$worked', want '$want'"
+grep -qF '不算表頭與分隔列' "$A" && ok || bad "row-count rule does not exclude the header and separator lines"
+fc="$(awk '/^### Failed commands$/ { on = 1; next } on && /^### / { exit } on { print }' "$A")"
+printf '%s\n' "$fc" | grep -qF '`none`' && ok || bad "Failed commands does not say what to write when nothing failed"
+printf '%s\n' "$fc" | grep -qF '結束碼 3' && ok || bad "Failed commands does not exempt match exiting 3"
 
 # the agent never acts and never asks
 no="$(section '## 不做' "$A")"
@@ -82,17 +98,39 @@ tasks="$(section '## Step 0' "$S" | grep -c '^| [0-9][0-9]* |')"
 [ "$tasks" = 4 ] && ok || bad "task table has $tasks rows, want 4"
 
 # spec-example: disk-space-skill / count comparison
-cmp="$(awk 'index($0, "### 核對列數") == 1 { on = 1; next } on && /^##/ { exit } on && /^\| / { print }' "$S")"
-printf '%s\n' "$cmp" | grep -q '相同.*有.*繼續' && ok || bad "count check: no 'equal, line present, continue' case"
-printf '%s\n' "$cmp" | grep -q '不同.*退回' && ok || bad "count check: no 'different, fall back' case"
-printf '%s\n' "$cmp" | grep -q '沒有.*退回' && ok || bad "count check: no 'line missing, fall back' case"
+# each row: counts line | failed | sizes_rows | rows counted | what to do, compared cell by cell
+cmp="$(awk 'index($0, "### 核對列數") == 1 { on = 1; next } on && /^##/ { exit } on && /^\| / && !/^\| *-/ { print }' "$S" | sed 1d \
+  | awk -F'|' '{ for (i = 2; i < NF; i++) { gsub(/^ +| +$/, "", $i) } r = $NF; sub(/.*，/, "", $(NF-1)); print $2 "|" $3 "|" $4 "|" $5 "|" $(NF-1) }')"
+want_cmp='有|0|大於 0|等於 `sizes_rows`|繼續 Step 2
+沒有|任何值|任何值|任何值|退回自己量
+有|不是 0|任何值|任何值|退回自己量
+有|0|0|任何值|退回自己量
+有|0|大於 0|不等於 `sizes_rows`|退回自己量'
+[ "$cmp" = "$want_cmp" ] && ok || bad "count check table differs from the Example:
+$cmp"
 
 # spec-example: disk-space-skill / fallback and agent command lists agree
+# commands with their arguments: `sizes` and `sizes 5` are different commands
+with_args() { grep -o 'disk-space\.sh [a-z][a-z-]*\( [0-9][0-9]*\| <id>\)\{0,1\}' | sort -u | tr '\n' '|'; }
+agent_full="$(section '## 只跑這五個指令' "$A" | with_args)"
 fb="$(awk 'index($0, "### 退回自己量") == 1 { on = 1; next } on && /^## / { exit } on { print }' "$S")"
-fb_cmds="$(printf '%s\n' "$fb" | subcommands)"
-[ "$fb_cmds" = "$agent_cmds" ] && ok || bad "fallback lists '$fb_cmds', agent lists '$agent_cmds'"
+fb_full="$(printf '%s\n' "$fb" | with_args)"
+[ "$agent_full" = 'disk-space.sh match|disk-space.sh probe|disk-space.sh show <id>|disk-space.sh sizes 5|' ] && ok || bad "agent lists '$agent_full'"
+[ "$fb_full" = "$agent_full" ] && ok || bad "fallback lists '$fb_full', agent lists '$agent_full'"
 [ "$(printf '%s\n' "$fb" | grep -c '^| [0-9][0-9]* |')" = 4 ] && ok || bad "fallback does not list exactly four cases"
 grep -q '^### 退回自己量.*只有這四種' "$S" && ok || bad "fallback heading does not say four"
+printf '%s\n' "$fb" | grep '^| 2 |' | grep -qF '找不到 `mac-disk-space:disk-space-measure`' && ok || bad "fallback case 2 does not name the missing agent type"
+
+# spec-example: disk-space-skill / status follows the four items
+for f in README.md "$S"; do
+  row="$(section '## 驗證到哪裡' "$f" | grep -F 'disk-space-measure' | grep '^|' | head -n 1)"
+  status="$(printf '%s\n' "$row" | awk -F'|' '{ s = $3; sub(/^ +/, "", s); print s }')"
+  case "$row" in
+    *沒有量到*) case "$status" in 未驗證*) ok;; *) bad "$f: agent row holds 沒有量到 but its status is '${status%%：*}'";; esac ;;
+    '') bad "$f has no verification row for the agent" ;;
+    *) case "$status" in 已實測*) ok;; *) bad "$f: agent row records all four items but is not 已實測";; esac ;;
+  esac
+done
 
 # the README verification table has a row for the agent with a stated status
 row="$(section '## 驗證到哪裡' README.md | grep -F 'disk-space-measure' | grep '^|' | head -n 1)"

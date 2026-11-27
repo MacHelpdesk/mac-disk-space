@@ -24,6 +24,7 @@ run_probe() {
 }
 
 # Example "container with a large VM volume" (probe spec)
+# spec-example: disk-space-probe / container with a large VM volume
 out="$(run_probe)"
 expect "$out" "container_free_pct=4"
 expect "$out" "container_free_gb=40"
@@ -58,6 +59,7 @@ expect "$out" "probe_result=ok"
 # probe output never carries process arguments (Other processes' command lines are never printed)
 printf '%s\n' "$out" | grep -Eqv '^[a-z_A-Z]+=[A-Za-z0-9.]*$' && bad "probe printed a line that is not signal=value: $out" || ok
 
+# spec-example: disk-space-probe / a process with a marker in its arguments
 # Other processes' command lines are never printed: a process whose arguments carry a
 # marker string runs while every subcommand does; the marker never appears in output.
 MARK="zz-disk-space-secret-$$"

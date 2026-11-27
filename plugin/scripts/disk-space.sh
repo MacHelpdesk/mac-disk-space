@@ -18,9 +18,11 @@
 #   disk-space.sh show ID            one problem: symptoms, cause, fixes, what does not work
 #   disk-space.sh validate           check problems.json, candidates.tsv and the personal
 #                                    additions; exit 1 on any malformed line or entry
-#   disk-space.sh candidates         every valid candidate line, shipped and personal:
+#   disk-space.sh candidates [PATH]  every valid candidate line, shipped and personal:
 #                                    origin, path, kind, command, reason (tab separated).
-#                                    A malformed line is reported on stderr and skipped
+#                                    A malformed line is reported on stderr and skipped.
+#                                    With PATH, only the lines whose path expands (~ and *,
+#                                    as sizes expands them) to PATH. Exit 3: none
 #   disk-space.sh online-only PATH   make the downloaded files under PATH online-only.
 #                                    PATH must be inside iCloud Drive or a Dropbox folder,
 #                                    the two services verified on macOS 27.3. Prints
@@ -112,6 +114,24 @@ candidates() {
   check_candidates shipped "$CANDIDATES" || rc=1
   check_candidates local "$LOCAL_CANDIDATES" || rc=1
   return $rc
+}
+
+# candidate_for PATH: the candidate lines whose path pattern expands to PATH, expanded
+# the way sizes expands it. Exit 3 when no line matched.
+candidate_for() {
+  local want="$1" line rest pattern p oldifs="$IFS" TAB='	' found=3
+  while IFS= read -r line; do
+    rest="${line#*"$TAB"}"
+    pattern="${rest%%"$TAB"*}"
+    case "$pattern" in '~'*) pattern="$HOME${pattern#\~}" ;; esac
+    IFS='
+'
+    for p in $pattern; do
+      if [ "$p" = "$want" ]; then printf '%s\n' "$line"; found=0; break; fi
+    done
+    IFS="$oldifs"
+  done < "$TMPD/candidates"
+  return $found
 }
 
 # plist_get FILE KEYPATH: the raw value, or nothing when the key is missing
@@ -402,7 +422,7 @@ probe() {
   echo "probe_result=$result"
 }
 
-usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 tmpdir
 case "${1:-}" in
@@ -426,7 +446,9 @@ case "${1:-}" in
     [ "$rc" -eq 0 ] && echo "candidates are valid"
     exit $rc
     ;;
-  candidates) candidates; exit 0 ;;
+  candidates)
+    if [ -n "${2:-}" ]; then candidates > "$TMPD/candidates"; candidate_for "$2"; exit $?; fi
+    candidates; exit 0 ;;
   online-only) online_only "${2:-}"; exit $? ;;
   *) usage ;;
 esac
