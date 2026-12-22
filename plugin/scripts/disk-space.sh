@@ -10,7 +10,8 @@
 #                                    order. Each location gets at most 60 s, the run
 #                                    at most 300 s; a path holding a shell metacharacter
 #                                    or a control character is printed with printf %q and
-#                                    its kind prefixed with unsafe_
+#                                    its kind prefixed with unsafe_. Exit 2: a candidate
+#                                    list could not be read, so locations are missing
 #   disk-space.sh match [FILE]       known problems these signals fit (id, evidence status,
 #                                    origin, title; tab separated). Without a file it runs
 #                                    the probe. Exit 3: no match.
@@ -94,14 +95,17 @@ kb() { osascript -l JavaScript "$KBJS" "$@"; }
 # command field must be empty for personal, cloud-sync and system, because the skill
 # runs no command for those rows.
 check_candidates() {
-  local st
+  local text st dir
   if [ ! -e "$2" ]; then
+    dir="$(dirname "$2")"
+    if [ -d "$dir" ] && [ ! -x "$dir" ]; then echo "$2: its folder cannot be searched" >&2; return 2; fi
     [ "$1" = local ] && return 0
     echo "$2: the shipped candidate list is missing" >&2; return 2
   fi
-  [ -r "$2" ] || { echo "$2: cannot be read" >&2; return 2; }
-  # The file goes in on stdin: awk reads a name holding "=" as a variable assignment.
-  awk -F'\t' -v origin="$1" -v file="$2" '
+  # Read first, parse after: status 1 below then only ever means a malformed line, and
+  # awk never sees a file name (it takes one holding "=" for a variable assignment).
+  text="$(cat < "$2")" || { echo "$2: cannot be read" >&2; return 2; }
+  printf '%s\n' "$text" | awk -F'\t' -v origin="$1" -v file="$2" '
     /^#/ || /^[[:space:]]*$/ { next }
     {
       why = ""
@@ -114,7 +118,7 @@ check_candidates() {
       print origin "\t" $0
     }
     END { exit bad }
-  ' < "$2"
+  '
   st=$?
   [ "$st" -le 1 ] && return "$st"
   echo "$2: reading it failed" >&2
@@ -299,8 +303,9 @@ emit_row() {
 
 sizes() {
   local min="${1:-1}" started="$SECONDS" origin pattern kind command reason p left
-  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0
-  candidates > "$TMPD/candidates"
+  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0
+  # A list that could not be read leaves locations out: measure the rest, then exit 2.
+  candidates > "$TMPD/candidates"; [ $? -ge 2 ] && lists=2
   oldifs="$IFS"
   local line TAB='	'
   # Split on single tabs by hand: read with IFS set to a tab merges consecutive tabs,
@@ -342,6 +347,7 @@ sizes() {
     done
     IFS="$oldifs"
   done < "$TMPD/candidates"
+  return $lists
 }
 
 # physical PATH: the path with every symlink resolved, or nothing

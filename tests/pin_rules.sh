@@ -5,4 +5,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 . tests/lib_rules.sh
 mkdir -p tests/pinned
-for n in $RULE_NAMES; do rule "$n" > "tests/pinned/$n.md"; echo "pinned $n ($(wc -l < "tests/pinned/$n.md" | tr -d ' ') lines)"; done
+for n in $RULE_NAMES; do
+  text="$(rule "$n")" && [ -n "$text" ] || { echo "pin_rules: no text for $n; tests/pinned/$n.md left as it is" >&2; exit 1; }
+  printf '%s\n' "$text" > "tests/pinned/$n.md"; echo "pinned $n ($(wc -l < "tests/pinned/$n.md" | tr -d ' ') lines)"
+done

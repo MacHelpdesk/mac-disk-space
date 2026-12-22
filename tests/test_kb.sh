@@ -139,6 +139,13 @@ out="$(TMPDIR="$TMPD/does-not-exist" lookup "$LH/.cache/uv" 2>/dev/null)"; rc=$?
 TMPDIR="$TMPD/does-not-exist" lookup "" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 64 ] && ok || bad "an empty PATH without a temporary directory exits $rc, want 64"
 # spec-example: disk-space-knowledge-base / lists that cannot be read
+mkdir "$TMPD/as-list"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/as-list" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a personal list that cannot be opened as a file exits $rc, want 2"
+mkdir "$TMPD/closed"; cp "$TMPD/lookup.local.tsv" "$TMPD/closed/l.tsv"; chmod u-x "$TMPD/closed"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/closed/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
+chmod u+x "$TMPD/closed"
+[ "$rc" -eq 2 ] && ok || bad "a personal list in a folder that cannot be searched exits $rc, want 2"
 mkdir -p "$TMPD/awkstub"; printf '#!/bin/bash\nexit 2\n' > "$TMPD/awkstub/awk"; chmod u+x "$TMPD/awkstub/awk"
 PATH="$TMPD/awkstub:$PATH" lookup "$LH/.cache/uv" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 2 ] && ok || bad "a read error exits $rc, want 2"

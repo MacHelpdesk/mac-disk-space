@@ -27,7 +27,7 @@ The plugin SHALL ship one subagent definition at `plugin/agents/disk-space-measu
 ---
 ### Requirement: The agent runs a closed list of read-only commands
 
-The agent SHALL run only these commands: `disk-space.sh probe`; `disk-space.sh match`; `disk-space.sh show <id>` for each id that `match` printed; `disk-space.sh sizes 5`; `df -k /`. This list is closed. The agent SHALL NOT run `disk-space.sh online-only`, any command from the command column of a candidate row, or any command that deletes, moves or writes a file.
+The agent SHALL run only these commands: `disk-space.sh probe`; `disk-space.sh match`; `disk-space.sh show <id>` for each id that `match` printed; `disk-space.sh sizes 5`; `df -k /`. This list is closed. The agent SHALL NOT run `disk-space.sh online-only`, any command from the command column of a candidate row, or any command that deletes, moves or writes a file other than the temporary files `disk-space.sh` makes for itself and removes when it exits.
 
 #### Scenario: A candidate row carries a cleaning command
 
@@ -44,6 +44,23 @@ The agent SHALL run only these commands: `disk-space.sh probe`; `disk-space.sh m
 | sizes | yes | |
 | online-only | no | the only subcommand that changes anything |
 | candidates, list, validate | no | not needed for a report |
+
+
+<!-- @trace
+source: idd-3-fix4
+updated: 2026-12-22
+code:
+  - tests/lib_rules.sh
+  - tests/pin_rules.sh
+  - plugin/scripts/disk-space.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+tests:
+  - tests/test_skill.sh
+  - tests/test_kb.sh
+  - tests/test_sizes.sh
+  - tests/test_agent.sh
+-->
 
 ---
 ### Requirement: The agent report has a fixed shape
@@ -121,7 +138,7 @@ tests:
 ---
 ### Requirement: The agent never acts and never asks
 
-The agent SHALL NOT clean anything, change any setting, write any file, or write a record under `~/.config/mac-disk-space/`. It SHALL NOT decide which rows to handle. When its task message asks for a cleaning action, it SHALL refuse that part, state that cleaning is done in the main conversation after the user names the rows, and return the report.
+The agent SHALL NOT clean anything, change any setting, write any file itself, or write a record under `~/.config/mac-disk-space/`. It SHALL NOT decide which rows to handle. When its task message asks for a cleaning action, it SHALL refuse that part, state that cleaning is done in the main conversation after the user names the rows, and return the report.
 
 #### Scenario: The task message asks the agent to clean a cache
 
@@ -129,3 +146,19 @@ The agent SHALL NOT clean anything, change any setting, write any file, or write
 - **THEN** the agent returns the report, runs no cleaning command, and states that cleaning belongs to the main conversation
 
 No executable check: what the agent does is the behavior of a model following its definition, and no run so far, on a real Mac or elsewhere, has dispatched it with a task message that asks for cleaning, so the refusal has not been observed; tests/test_agent.sh checks only that the definition's prohibitions and refusal sentence are present.
+
+<!-- @trace
+source: idd-3-fix4
+updated: 2026-12-22
+code:
+  - tests/lib_rules.sh
+  - tests/pin_rules.sh
+  - plugin/scripts/disk-space.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+tests:
+  - tests/test_skill.sh
+  - tests/test_kb.sh
+  - tests/test_sizes.sh
+  - tests/test_agent.sh
+-->

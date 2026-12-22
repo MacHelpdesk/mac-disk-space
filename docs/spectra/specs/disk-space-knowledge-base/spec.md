@@ -109,7 +109,7 @@ A malformed `problems.local.json` SHALL be reported and left out; the shipped en
 ---
 ### Requirement: Candidate lookup by measured path
 
-`disk-space.sh candidates PATH` SHALL print, in the same format as `candidates` without an argument (origin, path, kind, command, reason; tab separated), every valid candidate line, shipped or personal, whose path field expands to PATH when `~` at its start is replaced by the home directory and `*` patterns are expanded the way `sizes` expands them. It SHALL exit 0 when it printed at least one line and 3 when no line matched. It SHALL print no candidate line and exit 64 when PATH is empty or when more than one argument is given. It SHALL exit 2 when the shipped list is missing, when a list that exists cannot be read, or when a matching line cannot be printed; a personal list that does not exist is not a failure. It SHALL NOT need a temporary directory. It SHALL only read, and SHALL report and skip malformed lines as `candidates` does.
+`disk-space.sh candidates PATH` SHALL print, in the same format as `candidates` without an argument (origin, path, kind, command, reason; tab separated), every valid candidate line, shipped or personal, whose path field expands to PATH when `~` at its start is replaced by the home directory and `*` patterns are expanded the way `sizes` expands them. It SHALL exit 0 when it printed at least one line and 3 when no line matched. It SHALL print no candidate line and exit 64 when PATH is empty or when more than one argument is given. It SHALL exit 2 when the shipped list is missing, when a list that exists cannot be read, or when writing a matching line fails; a reader that closes the pipe early ends it with the status of that signal, which is neither 0 nor 3; a personal list that does not exist is not a failure. It SHALL NOT need a temporary directory. It SHALL only read, and SHALL report and skip malformed lines as `candidates` does.
 
 #### Scenario: The path of a measured row
 
@@ -154,6 +154,7 @@ tests:
 | --------- | ---- |
 | reading a list ends in an error | 2 |
 | the personal list exists and is not readable | 2 |
+| the personal list's folder cannot be searched | 2 |
 | the shipped list is missing | 2 |
 | no personal list, PATH not in the shipped list | 3 |
 | the matching line cannot be written to standard output | 2 |
@@ -180,4 +181,20 @@ tests:
   - tests/test_rules_pinned.sh
   - tests/test_skill.sh
   - tests/test_kb.sh
+-->
+
+<!-- @trace
+source: idd-3-fix4
+updated: 2026-12-22
+code:
+  - tests/lib_rules.sh
+  - tests/pin_rules.sh
+  - plugin/scripts/disk-space.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+tests:
+  - tests/test_skill.sh
+  - tests/test_kb.sh
+  - tests/test_sizes.sh
+  - tests/test_agent.sh
 -->

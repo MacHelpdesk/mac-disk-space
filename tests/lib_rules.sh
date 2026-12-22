@@ -13,6 +13,7 @@ rule() {
     skill-tasks)      between "$RULES_S" '## Step 0' '## ' ;;
     skill-boundaries) between "$RULES_S" '## 行為界線' '## ' ;;
     skill-measuring)  between "$RULES_S" '## Step 1' '## ' ;;
+    skill-table)      between "$RULES_S" '## Step 2' '## ' ;;
     skill-handling)   between "$RULES_S" '## Step 3' '## ' ;;
     skill-evidence)   grep -F '| `disk-space-measure` agent（由' "$RULES_S" ;;
     readme-evidence)  grep -F '| `disk-space-measure` agent（由' README.md ;;
@@ -20,4 +21,4 @@ rule() {
     *) return 64 ;;
   esac
 }
-RULE_NAMES="skill-tasks skill-boundaries skill-measuring skill-handling skill-evidence readme-evidence agent-definition"
+RULE_NAMES="skill-tasks skill-boundaries skill-measuring skill-table skill-handling skill-evidence readme-evidence agent-definition"

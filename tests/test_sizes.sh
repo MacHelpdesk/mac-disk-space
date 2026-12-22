@@ -148,5 +148,13 @@ printf '~/tab*\tcache\t\ttab test\n' > "$TMPD/c_tab.tsv"
 out="$(DISK_SPACE_CANDIDATES="$TMPD/c_tab.tsv" /bin/bash "$TOOL" sizes 0 2>/dev/null)"
 [ "$(printf '%s\n' "$out" | awk -F'\t' 'NF == 7 && $2 == "unsafe_cache"' | wc -l | tr -d ' ')" = 1 ] && ok || bad "a tab in a path did not give one 7-field unsafe row: $out"
 
+# spec-example: disk-space-probe / a candidate list that cannot be read
+printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n' > "$TMPD/only-local.tsv"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/no-such-list" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
+[ "$rc" -eq 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && ok || bad "sizes without the shipped list printed '$out' (exit $rc), want the personal row and 2"
+printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\nbroken line\n' > "$TMPD/one-bad.tsv"
+DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/one-bad.tsv" /bin/bash "$TOOL" sizes 5 >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ] && ok || bad "a malformed personal line makes sizes exit $rc, want 0"
+
 echo "test_sizes: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

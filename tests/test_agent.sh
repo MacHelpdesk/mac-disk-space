@@ -120,7 +120,8 @@ cmp="$(awk 'index($0, "### 核對列數") == 1 { on = 1; next } on && /^##/ { ex
   | awk -F'|' '{ for (i = 2; i < NF; i++) { gsub(/^ +| +$/, "", $i) } print $2 "|" $3 "|" $4 "|" $5 "|" $6 }')"
 want_cmp='有|0，而且清單是 `none`|大於 0|等於 `sizes_rows`|繼續 Step 2
 沒有|任何值|任何值|任何值|跟使用者說報告缺核對數字，退回自己量
-有|不是 0，或清單不是 `none`（列了指令、是空白、或整段不見）|任何值|任何值|跟使用者說 `Failed commands` 列的指令與錯誤訊息，退回自己量
+有|不是 0，或清單列了指令|任何值|任何值|跟使用者說 `Failed commands` 列的指令與錯誤訊息，退回自己量
+有|0，但清單是空白或整段不見|任何值|任何值|跟使用者說報告缺 `Failed commands`，退回自己量
 有|0，而且清單是 `none`|0|任何值|跟使用者說 `sizes` 沒有印出任何列，退回自己量
 有|0，而且清單是 `none`|大於 0|不等於 `sizes_rows`|跟使用者說量到幾列、交回幾列，退回自己量'
 [ "$cmp" = "$want_cmp" ] && ok || bad "count check table differs from the Example:

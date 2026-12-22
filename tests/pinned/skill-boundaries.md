@@ -52,4 +52,3 @@ osascript -e 'tell application "Terminal"' -e 'activate' \
 - 不碰備份碟。
 - 不把密碼放進對話、檔案或環境變數。
 - 不處理使用者沒有點名的列，不把同意擴大到同一類的其他列。
-
