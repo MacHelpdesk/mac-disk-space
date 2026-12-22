@@ -153,8 +153,13 @@ printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n' > "$TMPD/only-local.tsv"
 out="$(DISK_SPACE_CANDIDATES="$TMPD/no-such-list" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
 [ "$rc" -eq 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && ok || bad "sizes without the shipped list printed '$out' (exit $rc), want the personal row and 2"
 printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\nbroken line\n' > "$TMPD/one-bad.tsv"
-DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/one-bad.tsv" /bin/bash "$TOOL" sizes 5 >/dev/null 2>&1; rc=$?
-[ "$rc" -eq 0 ] && ok || bad "a malformed personal line makes sizes exit $rc, want 0"
+DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/one-bad.tsv" /bin/bash "$TOOL" sizes 5 > "$TMPD/bad.out" 2>/dev/null; rc=$?
+[ "$rc" -eq 0 ] && [ "$(grep -c . "$TMPD/bad.out")" -eq 2 ] && ok || bad "with a malformed personal line sizes printed $(grep -c . "$TMPD/bad.out") rows (exit $rc), want 2 and 0"
+# the temporary directory exists but nothing can be created in it, as on a full disk
+mkdir "$TMPD/full" "$TMPD/mk"; printf '#!/bin/bash\necho %s\n' "$TMPD/full" > "$TMPD/mk/mktemp"; chmod u+x "$TMPD/mk/mktemp"; chmod u-w "$TMPD/full"
+out="$(PATH="$TMPD/mk:$PATH" DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
+[ -d "$TMPD/full" ] && chmod u+w "$TMPD/full"
+[ "$rc" -eq 2 ] && [ -z "$out" ] && ok || bad "sizes that cannot write its list printed '$out' (exit $rc), want nothing and 2"
 
 echo "test_sizes: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

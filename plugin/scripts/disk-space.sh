@@ -11,7 +11,8 @@
 #                                    at most 300 s; a path holding a shell metacharacter
 #                                    or a control character is printed with printf %q and
 #                                    its kind prefixed with unsafe_. Exit 2: a candidate
-#                                    list could not be read, so locations are missing
+#                                    list could not be read, or the disk is too full to
+#                                    write the list, so locations are missing
 #   disk-space.sh match [FILE]       known problems these signals fit (id, evidence status,
 #                                    origin, title; tab separated). Without a file it runs
 #                                    the probe. Exit 3: no match.
@@ -97,11 +98,15 @@ kb() { osascript -l JavaScript "$KBJS" "$@"; }
 check_candidates() {
   local text st dir
   if [ ! -e "$2" ]; then
+    # Missing, or hidden behind a folder this account cannot search? Look at the nearest
+    # folder that does exist.
     dir="$(dirname "$2")"
-    if [ -d "$dir" ] && [ ! -x "$dir" ]; then echo "$2: its folder cannot be searched" >&2; return 2; fi
+    while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do dir="$(dirname "$dir")"; done
+    [ -x "$dir" ] || { echo "$2: $dir cannot be searched" >&2; return 2; }
     [ "$1" = local ] && return 0
     echo "$2: the shipped candidate list is missing" >&2; return 2
   fi
+  [ -f "$2" ] || { echo "$2: not a regular file" >&2; return 2; }
   # Read first, parse after: status 1 below then only ever means a malformed line, and
   # awk never sees a file name (it takes one holding "=" for a variable assignment).
   text="$(cat < "$2")" || { echo "$2: cannot be read" >&2; return 2; }
@@ -305,6 +310,8 @@ sizes() {
   local min="${1:-1}" started="$SECONDS" origin pattern kind command reason p left
   local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0
   # A list that could not be read leaves locations out: measure the rest, then exit 2.
+  # On a full disk the directory can exist while no file can be created in it.
+  : > "$TMPD/candidates" || { echo "disk-space: cannot write in $TMPD (is the disk full?)" >&2; return 2; }
   candidates > "$TMPD/candidates"; [ $? -ge 2 ] && lists=2
   oldifs="$IFS"
   local line TAB='	'

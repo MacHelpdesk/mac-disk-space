@@ -7,5 +7,6 @@ cd "$(dirname "$0")/.." || exit 2
 mkdir -p tests/pinned
 for n in $RULE_NAMES; do
   text="$(rule "$n")" && [ -n "$text" ] || { echo "pin_rules: no text for $n; tests/pinned/$n.md left as it is" >&2; exit 1; }
-  printf '%s\n' "$text" > "tests/pinned/$n.md"; echo "pinned $n ($(wc -l < "tests/pinned/$n.md" | tr -d ' ') lines)"
+  printf '%s\n' "$text" > "tests/pinned/$n.md" || { echo "pin_rules: could not write tests/pinned/$n.md" >&2; exit 1; }
+  echo "pinned $n ($(wc -l < "tests/pinned/$n.md" | tr -d ' ') lines)"
 done

@@ -96,7 +96,7 @@ printf '%s\n' "$rule" | grep -qF '`cloud-sync` 的列寫「改成僅線上才拿
 
 # the agent never acts and never asks
 no="$(section '## 不做' "$A")"
-for phrase in '不清理' '不改任何設定' '不寫任何檔案' '不決定' '拒絕'; do
+for phrase in '不清理' '不改任何設定' '自己不寫任何檔案' '不決定' '拒絕'; do
   printf '%s\n' "$no" | grep -q "$phrase" && ok || bad "prohibitions do not say: $phrase"
 done
 printf '%s\n' "$no" | grep '拒絕' | grep -qF '清理由主對話在使用者點名之後做，這裡沒有執行' && ok || bad "the refusal sentence is missing"
@@ -120,8 +120,8 @@ cmp="$(awk 'index($0, "### 核對列數") == 1 { on = 1; next } on && /^##/ { ex
   | awk -F'|' '{ for (i = 2; i < NF; i++) { gsub(/^ +| +$/, "", $i) } print $2 "|" $3 "|" $4 "|" $5 "|" $6 }')"
 want_cmp='有|0，而且清單是 `none`|大於 0|等於 `sizes_rows`|繼續 Step 2
 沒有|任何值|任何值|任何值|跟使用者說報告缺核對數字，退回自己量
-有|不是 0，或清單列了指令|任何值|任何值|跟使用者說 `Failed commands` 列的指令與錯誤訊息，退回自己量
-有|0，但清單是空白或整段不見|任何值|任何值|跟使用者說報告缺 `Failed commands`，退回自己量
+有|清單列了指令，不論 `failed` 是多少|任何值|任何值|跟使用者說 `Failed commands` 列的指令與錯誤訊息，退回自己量
+有|清單沒有列指令，也不是「0 而且 `none`」（空白、整段不見、別的寫法，或 `none` 但 `failed` 不是 0）|任何值|任何值|跟使用者說報告的 `Failed commands` 缺漏或和核對數字對不上，退回自己量
 有|0，而且清單是 `none`|0|任何值|跟使用者說 `sizes` 沒有印出任何列，退回自己量
 有|0，而且清單是 `none`|大於 0|不等於 `sizes_rows`|跟使用者說量到幾列、交回幾列，退回自己量'
 [ "$cmp" = "$want_cmp" ] && ok || bad "count check table differs from the Example:

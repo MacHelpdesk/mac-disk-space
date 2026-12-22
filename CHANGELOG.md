@@ -2,7 +2,7 @@
 
 ## 0.2.2 — 2026-12-22
 
-PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3` 與 `idd-3-fix4`（MacHelpdesk/mac-disk-space#3）。
+PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4` 與 `idd-3-fix5`（MacHelpdesk/mac-disk-space#3）。
 
 ### Agent
 
@@ -14,14 +14,14 @@ PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。
 ### Skill
 
 - 核對列數：`failed` 不是 0、`Failed commands` 列了任何指令、`sizes_rows` 是 0、列數不同、或缺核對數字，都退回自己量。先前 `sizes 5` 失敗時 `sizes_rows=0 table_rows=0` 會被當成相同而繼續。
-- 清理一列之前，先用 `disk-space.sh candidates <路徑>` 重新取那一列的種類、指令與來源，以腳本為準；和表上不同時，先前的同意作廢，把新的指令給使用者看並重新問；查找失敗時不執行任何指令。
+- 清理一列之前，先用 `disk-space.sh candidates <路徑>` 重新取那一列的種類、指令與來源，以腳本為準；指令、種類、來源或「刪了會失去什麼」和 agent 報告不同時，先前的同意作廢，給使用者看並重新問；查找失敗時不執行任何指令。
 - 退回自己量時補跑 `df -k /`，和 agent 跑的指令相同。
 - 量測的時間改說「約需 5 分鐘」；實測範圍加上 agent 仍是未驗證。
 
 ### Scripts
 
 - `disk-space.sh candidates PATH`：只印路徑（`~` 與 `*` 照 `sizes` 的方式展開）等於 PATH 的候選行，沒有就結束碼 3。PATH 是空字串、或參數不只一個（路徑含空白卻沒有加引號）時拒絕，結束碼 64。讀不到清單時結束碼 2，不會說成「不在清單裡」；不需要暫存資料夾。不帶參數時輸出不變。
-- `disk-space.sh sizes`：有一份候選清單讀不到時，照樣量其餘位置，但結束碼是 2；先前是 0，不完整的結果會被當成完整。
+- `disk-space.sh sizes`：有一份候選清單讀不到時，照樣量其餘位置，但結束碼是 2；先前是 0，不完整的結果會被當成完整。磁碟滿到寫不出暫存檔時也是 2。
 
 ### 規格與測試
 

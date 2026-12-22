@@ -142,6 +142,12 @@ TMPDIR="$TMPD/does-not-exist" lookup "" >/dev/null 2>&1; rc=$?
 mkdir "$TMPD/as-list"
 HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/as-list" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 2 ] && ok || bad "a personal list that cannot be opened as a file exits $rc, want 2"
+mkdir -p "$TMPD/upper/mid"; cp "$TMPD/lookup.local.tsv" "$TMPD/upper/mid/l.tsv"; chmod u-x "$TMPD/upper"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/upper/mid/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
+chmod u+x "$TMPD/upper"
+[ "$rc" -eq 2 ] && ok || bad "a personal list two folders below an unsearchable one exits $rc, want 2"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/not/there/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 3 ] && ok || bad "a personal list whose folders do not exist exits $rc, want 3"
 mkdir "$TMPD/closed"; cp "$TMPD/lookup.local.tsv" "$TMPD/closed/l.tsv"; chmod u-x "$TMPD/closed"
 HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/closed/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
 chmod u+x "$TMPD/closed"
