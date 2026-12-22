@@ -23,7 +23,8 @@
 #                                    A malformed line is reported on stderr and skipped.
 #                                    With PATH, only the lines whose path expands (~ and *,
 #                                    as sizes expands them) to PATH. Exit 3: none, 64:
-#                                    PATH is empty or more than one argument was given
+#                                    PATH is empty or more than one argument was given,
+#                                    2: a list could not be read
 #   disk-space.sh online-only PATH   make the downloaded files under PATH online-only.
 #                                    PATH must be inside iCloud Drive or a Dropbox folder,
 #                                    the two services verified on macOS 27.3. Prints
@@ -93,7 +94,13 @@ kb() { osascript -l JavaScript "$KBJS" "$@"; }
 # command field must be empty for personal, cloud-sync and system, because the skill
 # runs no command for those rows.
 check_candidates() {
-  [ -r "$2" ] || return 0
+  local st
+  if [ ! -e "$2" ]; then
+    [ "$1" = local ] && return 0
+    echo "$2: the shipped candidate list is missing" >&2; return 2
+  fi
+  [ -r "$2" ] || { echo "$2: cannot be read" >&2; return 2; }
+  # The file goes in on stdin: awk reads a name holding "=" as a variable assignment.
   awk -F'\t' -v origin="$1" -v file="$2" '
     /^#/ || /^[[:space:]]*$/ { next }
     {
@@ -107,20 +114,28 @@ check_candidates() {
       print origin "\t" $0
     }
     END { exit bad }
-  ' "$2"
+  ' < "$2"
+  st=$?
+  [ "$st" -le 1 ] && return "$st"
+  echo "$2: reading it failed" >&2
+  return 2
 }
 
 candidates() {
-  local rc=0
-  check_candidates shipped "$CANDIDATES" || rc=1
-  check_candidates local "$LOCAL_CANDIDATES" || rc=1
+  # 1: a malformed line was left out; 2: a list could not be read, so lines are missing
+  local rc=0 st=0
+  check_candidates shipped "$CANDIDATES" || rc=$?
+  check_candidates local "$LOCAL_CANDIDATES" || st=$?
+  [ "$st" -gt "$rc" ] && rc=$st
   return $rc
 }
 
 # candidate_for PATH: the candidate lines whose path pattern expands to PATH, expanded
-# the way sizes expands it. Exit 3 when no line matched.
+# the way sizes expands it. 3: every list was read and no line matched; 2: a list could
+# not be read or the line could not be printed.
 candidate_for() {
-  local want="$1" line rest pattern p oldifs="$IFS" TAB='	' found=3
+  local want="$1" all line rest pattern p oldifs="$IFS" TAB='	' found=3
+  all="$(candidates)"; [ $? -le 1 ] || return 2
   while IFS= read -r line; do
     rest="${line#*"$TAB"}"
     pattern="${rest%%"$TAB"*}"
@@ -128,10 +143,10 @@ candidate_for() {
     IFS='
 '
     for p in $pattern; do
-      if [ "$p" = "$want" ]; then printf '%s\n' "$line"; found=0; break; fi
+      if [ "$p" = "$want" ]; then printf '%s\n' "$line" || return 2; found=0; break; fi
     done
     IFS="$oldifs"
-  done < <(candidates)
+  done < <(printf '%s\n' "$all")
   return $found
 }
 
@@ -425,7 +440,8 @@ probe() {
 
 usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
-tmpdir
+# candidates needs no temporary directory, so a full disk cannot make a lookup fail
+case "${1:-}" in candidates) ;; *) tmpdir ;; esac
 case "${1:-}" in
   probe) probe ;;
   # Rows are printed as each location is measured, in the order of the candidate list,

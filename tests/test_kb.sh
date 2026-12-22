@@ -133,10 +133,26 @@ out="$(lookup "$LH/mine" staging 2>/dev/null)"; rc=$?
 printf '~/mine\tcache\tmy-clean --all\tmy cache\n~/mine staging\tcache\tother-clean\tother\n' > "$TMPD/lookup.local.tsv"
 out="$(lookup "$LH/mine staging")"; rc=$?
 [ "$out" = "$(printf 'local\t~/mine staging\tcache\tother-clean\tother')" ] && [ "$rc" -eq 0 ] && ok || bad "a path with a space printed '$out' (exit $rc)"
-# an unwritable temporary directory must not turn a listed path into "not listed"
-mkdir -p "$TMPD/mkstub"; printf '#!/bin/bash\necho %s\n' "$TMPD/does-not-exist" > "$TMPD/mkstub/mktemp"; chmod u+x "$TMPD/mkstub/mktemp"
-out="$(PATH="$TMPD/mkstub:$PATH" lookup "$LH/.cache/uv" 2>/dev/null)"; rc=$?
-[ "$rc" -ne 3 ] && ok || bad "a lookup without a usable temporary directory exits 3, the code for not listed"
+# a lookup needs no temporary directory: an unusable one changes neither answer
+out="$(TMPDIR="$TMPD/does-not-exist" lookup "$LH/.cache/uv" 2>/dev/null)"; rc=$?
+[ "$out" = "$(printf 'shipped\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && [ "$rc" -eq 0 ] && ok || bad "a lookup without a temporary directory printed '$out' (exit $rc)"
+TMPDIR="$TMPD/does-not-exist" lookup "" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 64 ] && ok || bad "an empty PATH without a temporary directory exits $rc, want 64"
+# spec-example: disk-space-knowledge-base / lists that cannot be read
+mkdir -p "$TMPD/awkstub"; printf '#!/bin/bash\nexit 2\n' > "$TMPD/awkstub/awk"; chmod u+x "$TMPD/awkstub/awk"
+PATH="$TMPD/awkstub:$PATH" lookup "$LH/.cache/uv" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a read error exits $rc, want 2"
+chmod u-r "$TMPD/lookup.local.tsv"; lookup "$LH/mine" >/dev/null 2>&1; rc=$?; chmod u+r "$TMPD/lookup.local.tsv"
+[ "$rc" -eq 2 ] && ok || bad "an unreadable personal list exits $rc, want 2"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/no-such-list" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/none" /bin/bash "$TOOL" candidates "$LH/mine" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a missing shipped list exits $rc, want 2"
+out="$(HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/none" /bin/bash "$TOOL" candidates "$LH/elsewhere" 2>/dev/null)"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "no personal list and no match exits $rc, want 3"
+lookup "$LH/.cache/uv" >&- 2>/dev/null; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a line that could not be printed exits $rc, want 2"
+printf '~/mine\tcache\tmy-clean --all\tmy cache\nbroken line\n' > "$TMPD/lookup.local.tsv"
+out="$(lookup "$LH/mine" 2>/dev/null)"; rc=$?
+[ -n "$out" ] && [ "$rc" -eq 0 ] && ok || bad "a malformed line elsewhere hides a listed path (exit $rc)"
 
 echo "test_kb: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

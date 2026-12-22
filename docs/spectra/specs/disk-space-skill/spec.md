@@ -41,8 +41,32 @@ The skill SHALL act only on the rows the user names in this conversation, one ro
 | Step in SKILL.md Step 3 | Action |
 | ----------------------- | ------ |
 | 1 | `df -k /` |
-| 2 | re-read the row with `disk-space.sh candidates <path>` when it has a command, then do the row's action |
+| 2 | do the row's action: for a row with a command, re-read it with `disk-space.sh candidates <path>` first and follow the lookup table; for a row without one, the online-only or snapshot action the user agreed to |
 | 3 | `df -k /`, both values shown to the user |
+
+
+<!-- @trace
+source: idd-3-fix3
+updated: 2026-12-22
+code:
+  - tests/pinned/skill-evidence.md
+  - tests/pin_rules.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+  - plugin/scripts/disk-space.sh
+  - tests/pinned/agent-definition.md
+  - tests/pinned/skill-boundaries.md
+  - tests/pinned/skill-handling.md
+  - tests/pinned/skill-tasks.md
+  - tests/pinned/skill-measuring.md
+  - tests/lib_rules.sh
+  - tests/pinned/readme-evidence.md
+tests:
+  - tests/test_agent.sh
+  - tests/test_rules_pinned.sh
+  - tests/test_skill.sh
+  - tests/test_kb.sh
+-->
 
 ---
 ### Requirement: Things the skill does directly
@@ -182,7 +206,7 @@ Before presenting the table the skill SHALL count the rows of the `Candidates` t
 | ----------- | ------ | ---------- | ------------ | ------ |
 | present | 0 and `none` | greater than 0 | equal to sizes_rows | continue |
 | missing | any | any | any | fallback |
-| present | not 0, or the list names a command | any | any | fallback |
+| present | not 0, or the list is not `none` (names a command, is empty, or is missing) | any | any | fallback |
 | present | 0 and `none` | 0 | any | fallback |
 | present | 0 and `none` | greater than 0 | not equal to sizes_rows | fallback |
 
@@ -200,6 +224,30 @@ tests:
   - tests/test_agent.sh
   - tests/test_kb.sh
   - tests/test_skill.sh
+-->
+
+
+<!-- @trace
+source: idd-3-fix3
+updated: 2026-12-22
+code:
+  - tests/pinned/skill-evidence.md
+  - tests/pin_rules.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+  - plugin/scripts/disk-space.sh
+  - tests/pinned/agent-definition.md
+  - tests/pinned/skill-boundaries.md
+  - tests/pinned/skill-handling.md
+  - tests/pinned/skill-tasks.md
+  - tests/pinned/skill-measuring.md
+  - tests/lib_rules.sh
+  - tests/pinned/readme-evidence.md
+tests:
+  - tests/test_agent.sh
+  - tests/test_rules_pinned.sh
+  - tests/test_skill.sh
+  - tests/test_kb.sh
 -->
 
 ---
@@ -271,7 +319,7 @@ tests:
 ---
 ### Requirement: The skill re-reads a row before running its command
 
-Before running the cleaning command of a row, the skill SHALL run `disk-space.sh candidates <path>` with the row's path passed as one argument and SHALL use the kind, command and origin that the script prints, not the ones in the agent's table. When the script prints no line, the skill SHALL NOT run a command for that row and SHALL tell the user the row is not in the candidate list. When the script prints more than one line, the skill SHALL show each line's command in full and ask which one, if any, to run. When the script's kind, command or origin differs from the table, the user's earlier consent for that row SHALL be void: the skill SHALL tell the user what differed, show the new command in full, and run it only after the user answers a new question about it. When the lookup exits with any status other than 0 and 3, the skill SHALL NOT run a command for that row and SHALL show the error. The skill SHALL NOT look up or act on a row whose kind starts with `unsafe_`. When the script's origin is `local`, the skill SHALL show the full command before asking.
+Before running the cleaning command of a row, the skill SHALL run `disk-space.sh candidates <path>` with the row's path passed as one argument and SHALL use the kind, command and origin that the script prints, not the ones in the agent's table. When the script prints no line, the skill SHALL NOT run a command for that row and SHALL tell the user the row is not in the candidate list. When the script prints more than one line, the skill SHALL show each line's command in full and ask which one, if any, to run. When the script's kind, command or origin differs from the table, the user's earlier consent for that row SHALL be void: the skill SHALL tell the user what differed, show the new command in full, and run it only after the user answers a new question about it. When the printed kind is `personal`, `cloud-sync` or `system`, or the printed command is empty, the skill SHALL NOT run or offer a command for that row and SHALL apply the boundaries of the printed kind. When the lookup exits 0 without printing a line, or exits with any status other than 0 and 3, the skill SHALL NOT run a command for that row and SHALL show the error. The skill SHALL NOT look up or act on a row whose kind starts with `unsafe_`. When the script's origin is `local`, the skill SHALL show the full command before asking.
 
 #### Scenario: The agent's table changed a command
 
@@ -283,8 +331,10 @@ Before running the cleaning command of a row, the skill SHALL run `disk-space.sh
 | Exit | Printed | What the skill does |
 | ---- | ------- | ------------------- |
 | 0 | one line, same kind, command and origin as the table | row 1 of the table of things asked first |
-| 0 | one line, a different kind, command or origin | earlier consent is void; show the new command, ask again, wait |
+| 0 | one line whose kind is `personal`, `cloud-sync` or `system`, or whose command is empty | earlier consent is void; run nothing; apply the boundaries of the printed kind |
+| 0 | one line not covered above, a different kind, command or origin | earlier consent is void; show the new command, ask again, wait |
 | 0 | more than one line | show each command, ask which one or none |
+| 0 | nothing | run nothing, say the lookup returned no line |
 | 3 | nothing | run nothing, say the row is not in the list |
 | other | anything | run nothing, show the error |
 
@@ -301,4 +351,27 @@ tests:
   - tests/test_agent.sh
   - tests/test_kb.sh
   - tests/test_skill.sh
+-->
+
+<!-- @trace
+source: idd-3-fix3
+updated: 2026-12-22
+code:
+  - tests/pinned/skill-evidence.md
+  - tests/pin_rules.sh
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+  - plugin/scripts/disk-space.sh
+  - tests/pinned/agent-definition.md
+  - tests/pinned/skill-boundaries.md
+  - tests/pinned/skill-handling.md
+  - tests/pinned/skill-tasks.md
+  - tests/pinned/skill-measuring.md
+  - tests/lib_rules.sh
+  - tests/pinned/readme-evidence.md
+tests:
+  - tests/test_agent.sh
+  - tests/test_rules_pinned.sh
+  - tests/test_skill.sh
+  - tests/test_kb.sh
 -->

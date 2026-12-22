@@ -53,15 +53,17 @@ section '## Step 2' | grep -qF '先講「清單只決定要量哪裡，不決定
 steps="$(section '## Step 3' | grep '^[0-9]\. ')"
 [ "$(printf '%s\n' "$steps" | grep -c .)" = 3 ] && ok || bad "Step 3 does not have exactly three steps"
 printf '%s\n' "$steps" | sed -n 1p | grep -q '^1\. `df -k /`' && ok || bad "Step 3 step 1 is not df -k /"
-want2='2. 那一列有清理指令時，先跑 `disk-space.sh candidates <路徑>`，照下面〈重新查一列的結果〉決定做不做、做什麼。指令只用它印出來的，不用 agent 表上抄的。'
+want2='2. 做那一列的動作。判定表上有清理指令的列，先跑 `disk-space.sh candidates <路徑>`，照下面〈重新查一列的結果〉決定做不做、做什麼，指令只用它印出來的，不用 agent 表上抄的。沒有清理指令的列，做〈先問〉第 2 或第 3 列裡使用者已經同意的那個動作（改成僅線上、刪除本機快照）。'
 [ "$(printf '%s\n' "$steps" | sed -n 2p)" = "$want2" ] && ok || bad "Step 3 step 2 is not: $want2"
 section '## Step 3' | grep -qF '整個路徑放在一對單引號裡，當成一個參數' && ok || bad "Step 3 does not say to pass the path as one argument"
 
 # spec-example: disk-space-skill / what a lookup result leads to
 lk="$(awk 'index($0, "### 重新查一列的結果") == 1 { on = 1; next } on && /^##/ { exit } on && /^\| / && !/^\| *-/ { print }' "$S" | sed 1d | awk -F'|' '{ for (i = 2; i < NF; i++) gsub(/^ +| +$/, "", $i); print $2 "|" $3 "|" $4 }')"
 want_lk='0|一行，種類、指令、來源都和判定表相同|照〈先問〉第 1 列做
-0|一行，種類、指令或來源和判定表不同|使用者先前對這一列的同意作廢：說哪裡不同，把新的指令全文給使用者看，重新問，等使用者回覆才做
+0|一行，種類是 `personal`、`cloud-sync`、`system`，或指令是空的|使用者先前對這一列的同意作廢，不執行任何指令：說哪裡不同，照印出的種類套界線表
+0|一行，不是上一列的情形，種類、指令或來源和判定表不同|使用者先前對這一列的同意作廢：說哪裡不同，把新的指令全文給使用者看，重新問，等使用者回覆才做
 0|不只一行|把每一行的指令全文給使用者看，問要執行哪一個，或都不執行
+0|沒有|查找失敗，不執行任何指令，跟使用者說查找沒有回傳任何一行
 3|沒有|這一列不在候選清單裡，不執行任何指令，跟使用者說
 其他|任何內容|查找失敗，不執行任何指令，把錯誤訊息給使用者看'
 [ "$lk" = "$want_lk" ] && ok || bad "lookup result table differs from the Example:
