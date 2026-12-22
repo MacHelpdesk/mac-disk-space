@@ -48,7 +48,7 @@ The agent SHALL run only these commands: `disk-space.sh probe`; `disk-space.sh m
 ---
 ### Requirement: The agent report has a fixed shape
 
-The agent SHALL return one report with these parts in this order: a `Signals` section holding every line `probe` printed, unchanged, followed by the output of `df -k /` under its own label; a `Matched entries` section with the id, verification status and title of each matched entry and the fixes `show` printed for it; a `Candidates` table with exactly one row per row that `sizes` printed; a `Failed commands` section; and a final counts line of the form `sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>`, written as plain text and not inside a code block. Sizes, `not-measured`, kinds including the `unsafe_` prefix, cleaning commands and escaped paths SHALL be copied from the `sizes` output without change. A size that was not measured SHALL NOT be replaced by a number. The `Candidates` table SHALL also carry a freeable-amount column holding exactly one of two texts: for a row of kind `cloud-sync`, that only making it online-only frees the local copy; for every other row, `cannot estimate (known only after cleaning)`, because block sharing and local snapshots make the amount unknowable in advance; the agent SHALL NOT write an estimated number there. Row counts SHALL count table rows only, not the header line or the separator line. When `sizes` printed no row, the `Candidates` section SHALL hold one sentence saying so instead of a table, and `table_rows` SHALL be 0. The `Failed commands` section SHALL list every command from the agent's list that exited with a non-zero status or was refused, other than `match` exiting with 3, with the exit status or the refusal and the error message copied unchanged; when none failed it SHALL say `none`. `failed` SHALL be the number of commands in that list.
+The agent SHALL return one report with these parts in this order: a `Signals` section holding every line `probe` printed, unchanged, followed by the output of `df -k /` under its own label; a `Matched entries` section with the id, verification status and title of each matched entry and the fixes `show` printed for it; a `Candidates` table with exactly one row per row that `sizes` printed; a `Failed commands` section; and a final counts line of the form `sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>`, written as plain text and not inside a code block. Sizes, `not-measured`, kinds including the `unsafe_` prefix, cleaning commands and escaped paths SHALL be copied from the `sizes` output without change. A size that was not measured SHALL NOT be replaced by a number. The `Candidates` table SHALL also carry a freeable-amount column holding exactly one of two texts: for a row of kind `cloud-sync`, that only making it online-only frees the local copy; for every other row, `cannot estimate (known only after cleaning)`, because block sharing and local snapshots make the amount unknowable in advance; the agent SHALL NOT write an estimated number there. Row counts SHALL count table rows only, not the header line or the separator line. Rows that `sizes` printed before it failed SHALL stay in the table and in `sizes_rows`, and the failure SHALL be listed. When `sizes` printed no row, the `Candidates` section SHALL hold one sentence saying so instead of a table, and `table_rows` SHALL be 0. The `Failed commands` section SHALL list every command from the agent's list that exited with a non-zero status or was refused, other than `match` exiting with 3, with the exit status or the refusal and the error message copied unchanged; when none failed it SHALL say `none`. `failed` SHALL be the number of commands in that list.
 
 #### Scenario: Nothing in the knowledge base matches
 
@@ -62,8 +62,19 @@ The agent SHALL return one report with these parts in this order: a `Signals` se
 
 #### Scenario: sizes is refused
 
-- **WHEN** the call that runs `sizes 5` is refused or exits with a non-zero status
+- **WHEN** the call that runs `sizes 5` is refused, or exits with a non-zero status before printing a row
 - **THEN** the report lists `sizes 5` with its error under `Failed commands`, says that `sizes` printed no row, and the counts line carries `sizes_rows=0 table_rows=0` and a `failed` value of at least 1
+
+#### Scenario: sizes fails after printing rows
+
+- **WHEN** `sizes 5` prints some rows and then exits with a non-zero status
+- **THEN** the table keeps those rows, `sizes_rows` counts them, and `Failed commands` lists `sizes 5` with its status
+
+##### Example: counts line when sizes stops part-way
+
+- **GIVEN** `sizes 5` printed 1 row and was stopped with status 143, `match` printed 1 entry, and every other command succeeded
+- **WHEN** the agent writes its report
+- **THEN** `Failed commands` lists `sizes 5` and the last line is `sizes_rows=1 table_rows=1 not_measured=0 matched=1 failed=1`
 
 ##### Example: columns of the agent's table
 
@@ -90,6 +101,22 @@ The agent SHALL return one report with these parts in this order: a `Signals` se
 - **GIVEN** the call that runs `sizes 5` was refused, `match` printed 1 entry, and every other command succeeded
 - **WHEN** the agent writes its report
 - **THEN** `Failed commands` lists `sizes 5` and the last line is `sizes_rows=0 table_rows=0 not_measured=0 matched=1 failed=1`
+
+
+<!-- @trace
+source: idd-3-fix2
+updated: 2026-12-22
+code:
+  - CHANGELOG.md
+  - plugin/skills/disk-space/SKILL.md
+  - plugin/scripts/disk-space.sh
+  - README.md
+  - plugin/agents/disk-space-measure.md
+tests:
+  - tests/test_agent.sh
+  - tests/test_kb.sh
+  - tests/test_skill.sh
+-->
 
 ---
 ### Requirement: The agent never acts and never asks

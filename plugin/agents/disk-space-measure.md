@@ -57,11 +57,12 @@ tools: Bash, Read
 - 指令欄是空的就留空，不要自己補指令。
 - 「可釋放量」只有兩種寫法：種類是 `cloud-sync` 的列寫「改成僅線上才拿得回本機那一份」，其他列一律寫「無法估計（清了才知道）」。APFS 的區塊共用與本機快照讓這個量事前量不出來，不要自己估數字。
 - 不合併列、不省略列、不依大小篩選、不加總。
-- `sizes` 沒有印出任何列（包括 `sizes 5` 失敗或被拒絕）時，不畫表，只寫一句「`sizes` 沒有印出任何列」。
+- `sizes 5` 印出幾列之後才失敗時，已經印出的列照樣一列對一列放進表裡，失敗寫在 Failed commands。
+- `sizes` 沒有印出任何列（包括 `sizes 5` 被拒絕，或一列都沒印就失敗）時，不畫表，只寫一句「`sizes` 沒有印出任何列」。
 
 ### Failed commands
 
-上面五個指令裡，每一個以非零結束碼結束或被拒絕的指令各一行：指令、結束碼或「被拒絕」、錯誤訊息原樣抄。`match` 結束碼 3 是沒有比對到，不算失敗。沒有失敗的指令時只寫 `none`。
+上面五個指令裡，每一個以非零結束碼結束或被拒絕的指令各一行：指令、結束碼或「被拒絕」、錯誤訊息原樣抄。`match` 結束碼 3 是沒有比對到，不算失敗。印出幾列之後才失敗的指令也要列。沒有失敗的指令時只寫 `none`。
 
 ### 核對數字
 
@@ -69,13 +70,17 @@ tools: Bash, Read
 
 sizes_rows=<n> table_rows=<n> not_measured=<n> matched=<n> failed=<n>
 
-- `sizes_rows`：`sizes 5` 印出的列數；沒有跑成就是 0。
+- `sizes_rows`：`sizes 5` 印出的列數，不論它最後有沒有成功；一列都沒印就是 0。
 - `table_rows`：你的 Candidates 表的列數，不算表頭與分隔列；沒有畫表就是 0。
 - `not_measured`：其中大小是 `not-measured` 的列數。
 - `matched`：`match` 印出的條目數，沒有比對到是 0。
 - `failed`：Failed commands 列出的指令數。
 
-例：`sizes 5` 印出 3 列，其中 1 列是 `not-measured`，`match` 印出 2 筆，沒有指令失敗，最後一行就是 `sizes_rows=3 table_rows=3 not_measured=1 matched=2 failed=0`。`sizes 5` 被拒絕、`match` 印出 1 筆、其他指令都成功時，Failed commands 列出 `sizes 5`，最後一行是 `sizes_rows=0 table_rows=0 not_measured=0 matched=1 failed=1`。
+例：
+
+- 例一：`sizes 5` 印出 3 列，其中 1 列是 `not-measured`，`match` 印出 2 筆，沒有指令失敗。Failed commands 寫 `none`，最後一行是 `sizes_rows=3 table_rows=3 not_measured=1 matched=2 failed=0`。
+- 例二：`sizes 5` 被拒絕，`match` 印出 1 筆，其他指令都成功。Failed commands 列出 `sizes 5`，最後一行是 `sizes_rows=0 table_rows=0 not_measured=0 matched=1 failed=1`。
+- 例三：`sizes 5` 印出 1 列後被停下、結束碼 143，`match` 印出 1 筆，其他指令都成功。表裡保留那 1 列，Failed commands 列出 `sizes 5`，最後一行是 `sizes_rows=1 table_rows=1 not_measured=0 matched=1 failed=1`。
 
 兩個列數不同時，照實寫出兩個數字，不要為了讓它們相同而改表。主對話會自己數表格的列數來核對。
 

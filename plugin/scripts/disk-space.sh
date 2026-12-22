@@ -22,7 +22,8 @@
 #                                    origin, path, kind, command, reason (tab separated).
 #                                    A malformed line is reported on stderr and skipped.
 #                                    With PATH, only the lines whose path expands (~ and *,
-#                                    as sizes expands them) to PATH. Exit 3: none
+#                                    as sizes expands them) to PATH. Exit 3: none, 64:
+#                                    PATH is empty or more than one argument was given
 #   disk-space.sh online-only PATH   make the downloaded files under PATH online-only.
 #                                    PATH must be inside iCloud Drive or a Dropbox folder,
 #                                    the two services verified on macOS 27.3. Prints
@@ -130,7 +131,7 @@ candidate_for() {
       if [ "$p" = "$want" ]; then printf '%s\n' "$line"; found=0; break; fi
     done
     IFS="$oldifs"
-  done < "$TMPD/candidates"
+  done < <(candidates)
   return $found
 }
 
@@ -447,7 +448,13 @@ case "${1:-}" in
     exit $rc
     ;;
   candidates)
-    if [ -n "${2:-}" ]; then candidates > "$TMPD/candidates"; candidate_for "$2"; exit $?; fi
+    # Refused rather than guessed: an empty PATH would list everything, and a PATH split
+    # at a space would look up another row, whose command is not the one asked about.
+    if [ "$#" -gt 2 ]; then echo "candidates takes one PATH; quote a path that holds spaces" >&2; exit 64; fi
+    if [ "$#" -eq 2 ]; then
+      [ -n "$2" ] || { echo "candidates: PATH is empty" >&2; exit 64; }
+      candidate_for "$2"; exit $?
+    fi
     candidates; exit 0 ;;
   online-only) online_only "${2:-}"; exit $? ;;
   *) usage ;;

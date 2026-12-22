@@ -122,8 +122,21 @@ out="$(lookup "$LH/.cache")"; rc=$?
 out="$(lookup "$LH/.cache/uv/sub")"; rc=$?
 [ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "lookup of a folder inside a listed path printed '$out' (exit $rc)"
 # without an argument candidates keeps printing every line and exits 0
-n="$(lookup | wc -l | tr -d ' ')"
-[ "$n" -eq 4 ] && ok || bad "candidates without an argument printed $n lines, want 4"
+out="$(lookup)"; rc=$?
+n="$(printf '%s\n' "$out" | grep -c .)"
+[ "$n" -eq 4 ] && [ "$rc" -eq 0 ] && ok || bad "candidates without an argument printed $n lines (exit $rc), want 4 and 0"
+# spec-example: disk-space-knowledge-base / arguments refused
+out="$(lookup "" 2>/dev/null)"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 64 ] && ok || bad "an empty PATH printed '$out' (exit $rc), want nothing and 64"
+out="$(lookup "$LH/mine" staging 2>/dev/null)"; rc=$?
+[ -z "$out" ] && [ "$rc" -eq 64 ] && ok || bad "a second argument printed '$out' (exit $rc), want nothing and 64"
+printf '~/mine\tcache\tmy-clean --all\tmy cache\n~/mine staging\tcache\tother-clean\tother\n' > "$TMPD/lookup.local.tsv"
+out="$(lookup "$LH/mine staging")"; rc=$?
+[ "$out" = "$(printf 'local\t~/mine staging\tcache\tother-clean\tother')" ] && [ "$rc" -eq 0 ] && ok || bad "a path with a space printed '$out' (exit $rc)"
+# an unwritable temporary directory must not turn a listed path into "not listed"
+mkdir -p "$TMPD/mkstub"; printf '#!/bin/bash\necho %s\n' "$TMPD/does-not-exist" > "$TMPD/mkstub/mktemp"; chmod u+x "$TMPD/mkstub/mktemp"
+out="$(PATH="$TMPD/mkstub:$PATH" lookup "$LH/.cache/uv" 2>/dev/null)"; rc=$?
+[ "$rc" -ne 3 ] && ok || bad "a lookup without a usable temporary directory exits 3, the code for not listed"
 
 echo "test_kb: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
