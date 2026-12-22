@@ -41,7 +41,7 @@ The skill SHALL act only on the rows the user names in this conversation, one ro
 | Step in SKILL.md Step 3 (steps 1 and 3 are skipped for a row left to the user) | Action |
 | ----------------------- | ------ |
 | 1 | `df -k /` |
-| 2 | do the row's action: for a row with a command, re-read it with `disk-space.sh candidates <path>` first and follow the lookup table; for a row marked 先問 without one, the online-only or snapshot action the user agreed to; for a row left to the user, explain and do nothing |
+| 2 | do the row's action: for a row with a command, run only the command the user agreed to after seeing the script's own line; for a row marked 先問 without one, the online-only or snapshot action the user agreed to; for a row left to the user, explain and do nothing |
 | 3 | `df -k /`, both values shown to the user |
 
 
@@ -100,6 +100,20 @@ tests:
   - tests/test_agent.sh
   - tests/test_sizes.sh
   - tests/test_skill.sh
+-->
+
+
+<!-- @trace
+source: idd-3-fix6
+updated: 2026-12-22
+code:
+  - README.md
+  - plugin/scripts/disk-space.sh
+  - plugin/skills/disk-space/SKILL.md
+  - CHANGELOG.md
+tests:
+  - tests/test_skill.sh
+  - tests/test_kb.sh
 -->
 
 ---
@@ -388,53 +402,33 @@ tests:
 ---
 ### Requirement: The skill re-reads a row before running its command
 
-Before running the cleaning command of a row, the skill SHALL run `disk-space.sh candidates <path>` with the row's path passed as one argument and SHALL use the kind, command, origin and reason that the script prints, not the ones in the agent's table. Each printed line SHALL first be held against the boundary tables: a line is runnable only when its kind is `cache`, `download` or `build` and its command is not empty; the skill SHALL NOT run or offer any other line. When the only printed line is runnable and equals the kind, command, origin and reason in the agent's report, the skill SHALL follow row 1 of the table of things asked first. In every other case the user's earlier consent for that row SHALL be void. With exactly one runnable line the skill SHALL tell the user what differed, show the printed command in full and its reason, and run it only after the user answers a new question about it. With more than one runnable line it SHALL show each runnable command in full and ask which one, if any, to run. With no runnable line it SHALL run nothing and apply the boundaries of the printed kinds. Exit 3 means the row is not in the candidate list; the skill SHALL say so and run nothing. Exit 0 without a printed line, and any other exit status, are failed lookups; the skill SHALL run nothing, SHALL NOT say the row is not in the list, and SHALL show what the lookup returned. The skill SHALL NOT look up or act on a row whose kind starts with `unsafe_`. When the script's origin is `local`, the skill SHALL show the full command before asking.
+Naming rows SHALL only decide which rows are handled; it SHALL NOT count as consent to run a cleaning command. Before running any cleaning command the skill SHALL run `disk-space.sh candidates <path>` for each named row that has one, with the row's path passed as one single-quoted argument, and SHALL NOT look up or act on a row whose path holds a single quote or whose kind starts with `unsafe_`. A printed line is runnable only when its kind is `cache`, `download` or `build` and its command is not empty; the skill SHALL NOT run or offer any other line. The skill SHALL then show, for all those rows at once, the path, the command and the reason of each runnable line exactly as the script printed them, SHALL mark what differs from its table, and SHALL ask which to run. It SHALL run only the commands the user agrees to in the answer, exactly as shown, and nothing without an answer. For a line of origin `local` it SHALL say that the command comes from the user's own list. Exit 3 means the row is not in the candidate list; the skill SHALL say so and run nothing. Exit 0 without a printed line, and any other exit status, are failed lookups; the skill SHALL run nothing, SHALL NOT say the row is not in the list, and SHALL show what the lookup returned.
 
 #### Scenario: The agent's table changed a command
 
-- **WHEN** the table shows `uv cache prune --all` for `~/.cache/uv` and `disk-space.sh candidates` prints `uv cache prune`
-- **THEN** the skill tells the user the two differ, asks about running `uv cache prune` only, and runs nothing until the user answers
+- **WHEN** the table shows `uv cache prune --all` for `~/.cache/uv`, the user names that row, and `disk-space.sh candidates` prints `uv cache prune`
+- **THEN** the skill shows `uv cache prune` with the script's reason, marks the difference, and runs nothing until the user agrees to it
 
 ##### Example: what a lookup result leads to
 
 | Exit | Printed | What the skill does |
 | ---- | ------- | ------------------- |
-| 0 | only one line, runnable, same kind, command, origin and reason as the agent's report | row 1 of the table of things asked first |
-| 0 | exactly one runnable line, not the case above | consent void; show the command and its reason, ask again, wait |
-| 0 | more than one runnable line | consent void; show each runnable command, ask which one or none |
-| 0 | lines, none of them runnable | consent void; run nothing; apply the boundaries of the printed kinds |
+| 0 | exactly one runnable line | show that line |
+| 0 | more than one runnable line | show each runnable line, ask for one or none |
+| 0 | lines, none of them runnable | run nothing, explain by the boundaries of the printed kinds |
 | 0 | nothing | run nothing, say the lookup returned no line |
 | 3 | nothing | run nothing, say the row is not in the list |
 | other | anything | run nothing, show the error |
 
 <!-- @trace
-source: idd-3-fix4
+source: idd-3-fix6
 updated: 2026-12-22
 code:
-  - tests/lib_rules.sh
-  - tests/pin_rules.sh
+  - README.md
   - plugin/scripts/disk-space.sh
-  - CHANGELOG.md
   - plugin/skills/disk-space/SKILL.md
+  - CHANGELOG.md
 tests:
   - tests/test_skill.sh
   - tests/test_kb.sh
-  - tests/test_sizes.sh
-  - tests/test_agent.sh
--->
-
-<!-- @trace
-source: idd-3-fix5
-updated: 2026-12-22
-code:
-  - plugin/skills/disk-space/SKILL.md
-  - CHANGELOG.md
-  - tests/pin_rules.sh
-  - plugin/scripts/disk-space.sh
-  - plugin/agents/disk-space-measure.md
-tests:
-  - tests/test_kb.sh
-  - tests/test_agent.sh
-  - tests/test_sizes.sh
-  - tests/test_skill.sh
 -->

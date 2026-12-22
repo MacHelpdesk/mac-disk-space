@@ -2,7 +2,7 @@
 
 ## 0.2.2 — 2026-12-22
 
-PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4` 與 `idd-3-fix5`（MacHelpdesk/mac-disk-space#3）。
+PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4`、`idd-3-fix5` 與 `idd-3-fix6`（MacHelpdesk/mac-disk-space#3）。
 
 ### Agent
 
@@ -14,7 +14,7 @@ PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。
 ### Skill
 
 - 核對列數：`failed` 不是 0、`Failed commands` 列了任何指令、`sizes_rows` 是 0、列數不同、或缺核對數字，都退回自己量。先前 `sizes 5` 失敗時 `sizes_rows=0 table_rows=0` 會被當成相同而繼續。
-- 清理一列之前，先用 `disk-space.sh candidates <路徑>` 重新取那一列的種類、指令與來源，以腳本為準；指令、種類、來源或「刪了會失去什麼」和 agent 報告不同時，先前的同意作廢，給使用者看並重新問；查找失敗時不執行任何指令。
+- 執行清理指令之前，用 `disk-space.sh candidates <路徑>` 取那一列，把腳本印出的指令與理由原樣列給使用者看，當場問一次，只執行同意的那幾個；點名幾列也只問一次。判定表上的指令不拿來執行。查找失敗、或印出的行不能執行時，不執行任何指令。
 - 退回自己量時補跑 `df -k /`，和 agent 跑的指令相同。
 - 量測的時間改說「約需 5 分鐘」；實測範圍加上 agent 仍是未驗證。
 
@@ -36,7 +36,7 @@ PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。
 
 ### 實測範圍
 
-- 這一版的改動只在測試上驗證，沒有在實機重跑 agent。
+- 量測與核對在實機上跑過一次（macOS 27.4，無頭模式）：45 列對 45 列，沒有指令失敗。清理指令沒有執行過，agent 仍標為未驗證（權限提示的次數沒有量到）。
 
 ## 0.2.1 — 2026-11-23
 

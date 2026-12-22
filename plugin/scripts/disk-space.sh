@@ -101,7 +101,11 @@ check_candidates() {
     # Missing, or hidden behind a folder this account cannot search? Look at the nearest
     # folder that does exist.
     dir="$(dirname "$2")"
-    while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do dir="$(dirname "$dir")"; done
+    [ -L "$2" ] && { echo "$2: a link whose target cannot be reached" >&2; return 2; }
+    while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do
+      [ -L "$dir" ] && { echo "$2: $dir is a link whose target cannot be reached" >&2; return 2; }
+      dir="$(dirname "$dir")"
+    done
     [ -x "$dir" ] || { echo "$2: $dir cannot be searched" >&2; return 2; }
     [ "$1" = local ] && return 0
     echo "$2: the shipped candidate list is missing" >&2; return 2
@@ -311,8 +315,8 @@ sizes() {
   local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0
   # A list that could not be read leaves locations out: measure the rest, then exit 2.
   # On a full disk the directory can exist while no file can be created in it.
-  : > "$TMPD/candidates" || { echo "disk-space: cannot write in $TMPD (is the disk full?)" >&2; return 2; }
-  candidates > "$TMPD/candidates"; [ $? -ge 2 ] && lists=2
+  : >| "$TMPD/candidates" || { echo "disk-space: cannot write in $TMPD (is the disk full?)" >&2; return 2; }
+  candidates >| "$TMPD/candidates"; [ $? -ge 2 ] && lists=2
   oldifs="$IFS"
   local line TAB='	'
   # Split on single tabs by hand: read with IFS set to a tab merges consecutive tabs,

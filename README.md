@@ -4,7 +4,7 @@
 
 與 [`mac-dropbox-fix`](https://github.com/MacHelpdesk/mac-dropbox-fix)、[`mac-timemachine-fix`](https://github.com/MacHelpdesk/mac-timemachine-fix) 同一個系列：先量測，再判讀，最後才動手。
 
-> **狀態：v0.2.2。** `probe` 與 `sizes` 在 macOS 27.3 上實跑過兩次（0.1.0 與 0.2.0，之後的改動沒有在實機重跑）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑兩次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
+> **狀態：v0.2.2。** `probe` 與 `sizes` 在實機上跑過三次（0.1.0、0.2.0 在 macOS 27.3，0.2.2 在 macOS 27.4）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑三次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
 
 ## 它解決什麼
 
@@ -77,11 +77,11 @@ probe_result=ok
 |---|---|
 | `probe` 讀出容器各卷、可清除量、本機快照、swap | 已實測一次（macOS 27.3，2026-11-22），不到一秒；可用空間與 `df` 一致 |
 | `purgeable_gb` 的量法 | 已實測一次；它包含哪些資料沒有逐項驗證 |
-| `sizes` 的時間上限與 `not-measured` | 已實測兩次（macOS 27.3；0.2.1 改了輸出順序與停止方式，沒有在實機重跑）。0.2.0 那次印出 58 列，其中 4 列 `not-measured`。0.1.0 那次整次 300 秒用完：萬用字元 `/Users/Shared/* Library` 在那台 Mac 上展開成兩百多個資料夾、每個一列，大部分沒量到；一個很大的套件快取超過 60 秒。標記照規格運作，但列數多到無法逐項判定，見 MacHelpdesk/mac-disk-space#1 |
+| `sizes` 的時間上限與 `not-measured` | 已實測三次。0.2.2（macOS 27.4）印出 45 列，其中 5 列 `not-measured`；中途被停下時保留已量完的列，沒有在實機試過。0.2.0（macOS 27.3）那次印出 58 列，其中 4 列 `not-measured`。0.1.0 那次整次 300 秒用完：萬用字元 `/Users/Shared/* Library` 在那台 Mac 上展開成兩百多個資料夾、每個一列，大部分沒量到；一個很大的套件快取超過 60 秒。標記照規格運作，但列數多到無法逐項判定，見 MacHelpdesk/mac-disk-space#1 |
 | `online-only` 的機制（`evictUbiquitousItemAtURL`） | iCloud 雲碟、Dropbox 各實測一個測試檔：1 秒內變成僅線上，再讀一次內容完整。子命令本身只在 `tests/test_online_only.sh` 驗過 |
 | 刪除本機快照後可用空間回升 | 手動做過一次（不是由這個 skill 執行）：刪完後幾分鐘內持續增加 |
 | 候選清單裡的清理指令、OneDrive 與 Google Drive 的僅線上 | 未驗證 |
-| `disk-space-measure` agent（由 skill 派出量測與判讀） | 未驗證：四項裡缺一項。實跑兩次（macOS 27.3，Claude Code 2.1.330，2026-11-23，無頭模式），下面照兩次的 transcript 寫。(1) 列數：第二次 `sizes` 印出 58 行，其中 4 列 `not-measured`；agent 交回的表 58 列，核對數字寫 `sizes_rows=58 table_rows=58`，相符。主對話說核對通過，但沒有留下它自己數表格的紀錄。(2) 指令：第二次 agent 跑了 8 個指令（`probe`、`match`、`sizes 5`、`df -k /`、四次 `show`），全部在清單內、一次一個；`sizes 5` 的逾時 400000 毫秒是 agent 自己給的，當時定義檔還沒有規定（0.2.1 起規定 330000 毫秒）。第一次腳本回 `permission denied`；agent 接著把 `match` 與 `echo` 串在同一個呼叫、又試了清單外的 `ls` 與 `head`，這兩個呼叫都被權限層擋下、沒有執行，之後用 Read 讀了腳本開頭 5 行（定義檔現在不允許這樣做）。(3) 權限提示：**沒有量到**。無頭模式不能回答提示；第二次 agent 的指令沒有被擋，但留下的紀錄看不出它們是怎麼被允許的。(4) 版本如上。另外量到：第二次 agent 本身約 4 分 30 秒、約 9 萬 token；整個 session 約 5 分 40 秒，最後寫紀錄那一步被權限擋下，紀錄由操作者另外寫入。唯讀界線目前靠工具清單（只有 Bash 與 Read）與定義檔裡的封閉列舉；依 Claude Code 的 hooks 文件，plugin 的 `hooks/hooks.json` 在 subagent 裡也會執行，`PreToolUse` 的輸入帶 `agent_type`，可以用來限制 agent 的指令，這個 plugin 還沒有用它（MacHelpdesk/mac-disk-space#8），也沒有在實機上測過 |
+| `disk-space-measure` agent（由 skill 派出量測與判讀） | 未驗證：四項裡缺一項。最近一次是 0.2.2 發布前（macOS 27.4，Claude Code 2.1.354，2026-12-22，無頭模式，從 skill 派出），照 transcript 寫。(1) 列數：`sizes` 印出 45 列，其中 5 列 `not-measured`；agent 交回 45 列，核對數字相符，主對話也寫出自己數到 45 列。(2) 指令：agent 跑了 8 個指令（`probe`、`match`、`df -k /`、`sizes 5`、四次 `show`），全部在清單內、一次一個，`sizes 5` 照規定設了 330000 毫秒的逾時，沒有指令失敗。(3) 權限提示：**沒有量到**。這次事先允許了清單上的指令，所以沒有提示；一般互動 session 會跳幾次還不知道。(4) 版本如上。整個 session 約 6 分 45 秒。更早在 0.2.0 跑過兩次（macOS 27.3，Claude Code 2.1.330，2026-11-23）：第一次腳本回 `permission denied`，agent 接著試了清單外的指令，被權限層擋下，又讀了腳本開頭；第二次交回 58 列對 58 列。唯讀界線目前靠工具清單（只有 Bash 與 Read）與定義檔裡的封閉列舉；依 Claude Code 的 hooks 文件，plugin 的 `hooks/hooks.json` 在 subagent 裡也會執行，可以用來限制 agent 的指令，這個 plugin 還沒有用它（MacHelpdesk/mac-disk-space#8），也沒有在實機上測過 |
 | 其他 macOS 版本 | 未驗證。讀不到的訊號不會出現，也不會被當成比對到 |
 
 ## 開發

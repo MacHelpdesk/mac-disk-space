@@ -148,6 +148,9 @@ chmod u+x "$TMPD/upper"
 [ "$rc" -eq 2 ] && ok || bad "a personal list two folders below an unsearchable one exits $rc, want 2"
 HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/not/there/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 3 ] && ok || bad "a personal list whose folders do not exist exits $rc, want 3"
+ln -s "$TMPD/gone.tsv" "$TMPD/dangling.tsv"
+HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/dangling.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a personal list that is a link without a reachable target exits $rc, want 2"
 mkdir "$TMPD/closed"; cp "$TMPD/lookup.local.tsv" "$TMPD/closed/l.tsv"; chmod u-x "$TMPD/closed"
 HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/closed/l.tsv" /bin/bash "$TOOL" candidates "$LH/elsewhere" >/dev/null 2>&1; rc=$?
 chmod u+x "$TMPD/closed"
