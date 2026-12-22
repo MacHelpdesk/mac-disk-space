@@ -2,7 +2,7 @@
 
 ## 0.2.2 — 2026-12-22
 
-PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4`、`idd-3-fix5` 與 `idd-3-fix6`（MacHelpdesk/mac-disk-space#3）。
+PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4`、`idd-3-fix5`、`idd-3-fix6` 與 `idd-3-fix7`（MacHelpdesk/mac-disk-space#3）。
 
 ### Agent
 
@@ -21,7 +21,7 @@ PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。
 ### Scripts
 
 - `disk-space.sh candidates PATH`：只印路徑（`~` 與 `*` 照 `sizes` 的方式展開）等於 PATH 的候選行，沒有就結束碼 3。PATH 是空字串、或參數不只一個（路徑含空白卻沒有加引號）時拒絕，結束碼 64。讀不到清單時結束碼 2，不會說成「不在清單裡」；不需要暫存資料夾。不帶參數時輸出不變。
-- `disk-space.sh sizes`：有一份候選清單讀不到時，照樣量其餘位置，但結束碼是 2；先前是 0，不完整的結果會被當成完整。磁碟滿到寫不出暫存檔時也是 2。
+- `disk-space.sh sizes`：有一份候選清單讀不到時，照樣量其餘位置，但結束碼是 2；先前是 0，不完整的結果會被當成完整。候選清單不再寫成暫存檔，磁碟很滿時不會只剩一部分；那時量不了的位置印成 `not-measured`。
 
 ### 規格與測試
 

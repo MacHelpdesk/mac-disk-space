@@ -41,7 +41,7 @@ The skill SHALL act only on the rows the user names in this conversation, one ro
 | Step in SKILL.md Step 3 (steps 1 and 3 are skipped for a row left to the user) | Action |
 | ----------------------- | ------ |
 | 1 | `df -k /` |
-| 2 | do the row's action: for a row with a command, run only the command the user agreed to after seeing the script's own line; for a row marked 先問 without one, the online-only or snapshot action the user agreed to; for a row left to the user, explain and do nothing |
+| 2 | do the row's action: for a row with a command, run only the command the user agreed to after seeing the script's own line; for a row marked 先問 without one, the online-only or snapshot action, if the user agreed to it in that same question; for a row left to the user, explain and do nothing |
 | 3 | `df -k /`, both values shown to the user |
 
 
@@ -114,6 +114,19 @@ code:
 tests:
   - tests/test_skill.sh
   - tests/test_kb.sh
+-->
+
+
+<!-- @trace
+source: idd-3-fix7
+updated: 2026-12-22
+code:
+  - CHANGELOG.md
+  - plugin/scripts/disk-space.sh
+  - plugin/skills/disk-space/SKILL.md
+tests:
+  - tests/test_sizes.sh
+  - tests/test_skill.sh
 -->
 
 ---
@@ -402,7 +415,7 @@ tests:
 ---
 ### Requirement: The skill re-reads a row before running its command
 
-Naming rows SHALL only decide which rows are handled; it SHALL NOT count as consent to run a cleaning command. Before running any cleaning command the skill SHALL run `disk-space.sh candidates <path>` for each named row that has one, with the row's path passed as one single-quoted argument, and SHALL NOT look up or act on a row whose path holds a single quote or whose kind starts with `unsafe_`. A printed line is runnable only when its kind is `cache`, `download` or `build` and its command is not empty; the skill SHALL NOT run or offer any other line. The skill SHALL then show, for all those rows at once, the path, the command and the reason of each runnable line exactly as the script printed them, SHALL mark what differs from its table, and SHALL ask which to run. It SHALL run only the commands the user agrees to in the answer, exactly as shown, and nothing without an answer. For a line of origin `local` it SHALL say that the command comes from the user's own list. Exit 3 means the row is not in the candidate list; the skill SHALL say so and run nothing. Exit 0 without a printed line, and any other exit status, are failed lookups; the skill SHALL run nothing, SHALL NOT say the row is not in the list, and SHALL show what the lookup returned.
+Naming rows SHALL only decide which rows are handled; it SHALL NOT count as consent to run a cleaning command. Before running any cleaning command the skill SHALL run `disk-space.sh candidates <path>` for each named row that has one, with the row's path passed as one single-quoted argument, and SHALL NOT look up or act on a row whose path holds a single quote or whose kind starts with `unsafe_`. A printed line is runnable only when its kind is `cache`, `download` or `build` and its command is not empty; the skill SHALL NOT run or offer any other line. The skill SHALL then show, for all those rows at once, the path, the command and the reason of each runnable line exactly as the script printed them, SHALL mark what differs from its table, SHALL list named online-only and snapshot rows in the same message with what is lost, and SHALL ask which to run. It SHALL run only the commands and actions the user agrees to in the answer, exactly as shown, and nothing without an answer. For a line of origin `local` it SHALL say that the command comes from the user's own list. Exit 3 means the row is not in the candidate list; the skill SHALL say so and run nothing. Exit 0 without a printed line, and any other exit status, are failed lookups; the skill SHALL run nothing, SHALL NOT say the row is not in the list, and SHALL show what the lookup returned.
 
 #### Scenario: The agent's table changed a command
 
@@ -431,4 +444,16 @@ code:
 tests:
   - tests/test_skill.sh
   - tests/test_kb.sh
+-->
+
+<!-- @trace
+source: idd-3-fix7
+updated: 2026-12-22
+code:
+  - CHANGELOG.md
+  - plugin/scripts/disk-space.sh
+  - plugin/skills/disk-space/SKILL.md
+tests:
+  - tests/test_sizes.sh
+  - tests/test_skill.sh
 -->

@@ -11,8 +11,7 @@
 #                                    at most 300 s; a path holding a shell metacharacter
 #                                    or a control character is printed with printf %q and
 #                                    its kind prefixed with unsafe_. Exit 2: a candidate
-#                                    list could not be read, or the disk is too full to
-#                                    write the list, so locations are missing
+#                                    list could not be read, so locations are missing
 #   disk-space.sh match [FILE]       known problems these signals fit (id, evidence status,
 #                                    origin, title; tab separated). Without a file it runs
 #                                    the probe. Exit 3: no match.
@@ -312,16 +311,16 @@ emit_row() {
 
 sizes() {
   local min="${1:-1}" started="$SECONDS" origin pattern kind command reason p left
-  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0
+  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0 all
   # A list that could not be read leaves locations out: measure the rest, then exit 2.
-  # On a full disk the directory can exist while no file can be created in it.
-  : >| "$TMPD/candidates" || { echo "disk-space: cannot write in $TMPD (is the disk full?)" >&2; return 2; }
-  candidates >| "$TMPD/candidates"; [ $? -ge 2 ] && lists=2
+  # Kept in memory: a disk too full for a temporary file must not cut the list short.
+  all="$(candidates)"; [ $? -ge 2 ] && lists=2
   oldifs="$IFS"
   local line TAB='	'
   # Split on single tabs by hand: read with IFS set to a tab merges consecutive tabs,
   # which would move the reason into the empty command field.
   while IFS= read -r line; do
+    [ -n "$line" ] || continue
     origin="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
     pattern="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
     kind="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
@@ -357,7 +356,7 @@ sizes() {
       emit_row "$gb" "$kind" "$p" "$command" "$reason" "$origin" "$online"
     done
     IFS="$oldifs"
-  done < "$TMPD/candidates"
+  done < <(printf '%s\n' "$all")
   return $lists
 }
 

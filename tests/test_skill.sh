@@ -53,7 +53,7 @@ section '## Step 2' | grep -qF '先講「清單只決定要量哪裡，不決定
 steps="$(section '## Step 3' | sed '/^### /,$d' | grep '^[0-9]\. ')"
 [ "$(printf '%s\n' "$steps" | grep -c .)" = 3 ] && ok || bad "Step 3 does not have exactly three steps"
 printf '%s\n' "$steps" | sed -n 1p | grep -q '^1\. `df -k /`' && ok || bad "Step 3 step 1 is not df -k /"
-want2='2. 做那一列的動作。判定表上有清理指令的列，只執行下面〈執行前問一次〉裡使用者同意的那個指令。沒有清理指令的列分兩種：標「先問」的（改成僅線上、刪除本機快照），做使用者已經同意的那個動作；標「由你自己」的，只說明步驟與會失去什麼，不動手，也不用跑第 1、3 步的 `df`。'
+want2='2. 做那一列的動作。判定表上有清理指令的列，只執行下面〈執行前問一次〉裡使用者同意的那個指令。沒有清理指令的列分兩種：標「先問」的（改成僅線上、刪除本機快照），也在〈執行前問一次〉裡一起問，同意了才做；標「由你自己」的，只說明步驟與會失去什麼，不動手，也不用跑第 1、3 步的 `df`。'
 [ "$(printf '%s\n' "$steps" | sed -n 2p)" = "$want2" ] && ok || bad "Step 3 step 2 is not: $want2"
 section '## Step 3' | grep -qF '整個路徑放在一對單引號裡，當成一個參數' && ok || bad "Step 3 does not say to pass the path as one argument"
 
