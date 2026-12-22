@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.2.2 — 2026-12-22
+
+PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4`、`idd-3-fix5`、`idd-3-fix6` 與 `idd-3-fix7`（MacHelpdesk/mac-disk-space#3）。
+
+### Agent
+
+- 報告多一段 `Failed commands`：失敗或被拒絕的指令與錯誤訊息原樣列出，沒有就寫 `none`；`match` 結束碼 3 不算失敗。`sizes 5` 印出幾列之後才失敗時，那幾列照樣保留。核對數字多一欄 `failed=<n>`，寫成一行文字，不放進程式碼區塊。
+- 表格的列數不算表頭與分隔列；`sizes` 沒有印出任何列時不畫表、寫一句說明。`df -k /` 的輸出放在 Signals 之後。
+- 表格多一欄「可釋放量」，issue 的 Expected 要求的那一欄：`cloud-sync` 列寫「改成僅線上才拿得回本機那一份」，其他列一律寫「無法估計（清了才知道）」，不填估計的數字。0.2.0 把這一欄留給 skill，沒有記錄這個改動。
+- `description` 改寫：只由 `disk-space` skill 派出，使用者要清空間時先用 skill。
+
+### Skill
+
+- 核對列數：`failed` 不是 0、`Failed commands` 列了任何指令、`sizes_rows` 是 0、列數不同、或缺核對數字，都退回自己量。先前 `sizes 5` 失敗時 `sizes_rows=0 table_rows=0` 會被當成相同而繼續。
+- 執行清理指令之前，用 `disk-space.sh candidates <路徑>` 取那一列，把腳本印出的指令與理由原樣列給使用者看，當場問一次，只執行同意的那幾個；點名幾列也只問一次。判定表上的指令不拿來執行。查找失敗、或印出的行不能執行時，不執行任何指令。
+- 退回自己量時補跑 `df -k /`，和 agent 跑的指令相同。
+- 量測的時間改說「約需 5 分鐘」；實測範圍加上 agent 仍是未驗證。
+
+### Scripts
+
+- `disk-space.sh candidates PATH`：只印路徑（`~` 與 `*` 照 `sizes` 的方式展開）等於 PATH 的候選行，沒有就結束碼 3。PATH 是空字串、或參數不只一個（路徑含空白卻沒有加引號）時拒絕，結束碼 64。讀不到清單時結束碼 2，不會說成「不在清單裡」；不需要暫存資料夾。不帶參數時輸出不變。
+- `disk-space.sh sizes`：有一份候選清單讀不到時，照樣量其餘位置，但結束碼是 2；先前是 0，不完整的結果會被當成完整。候選清單不再寫成暫存檔，磁碟很滿時不會只剩一部分；那時量不了的位置印成 `not-measured`。
+
+### 規格與測試
+
+- 主規格裡沒有可執行檢查的 18 項 requirement 都補上 Example 或理由成立的 `No executable check:`，帶標記的測試逐格比對 Example（例如核對列數的表、退路與 agent 的指令連參數一起比）。
+- `tests/test_rules_pinned.sh`：界線、核對、退路、清理步驟、整份 agent 定義與 agent 的驗證列逐字存在 `tests/pinned/`，改了任何一個字測試就失敗；要改規則時跑 `tests/pin_rules.sh`，差異會出現在 review 裡。
+
+### 文件的更正
+
+- 0.2.0 寫「Claude Code 不提供針對 plugin subagent 的逐指令限制」是錯的：依 Claude Code 的 hooks 文件，plugin 的 `hooks/hooks.json` 在 subagent 裡也會執行。這個 plugin 還沒有用 hook（MacHelpdesk/mac-disk-space#8）。README、SKILL.md 與封存的 design 一起改。
+- agent 的驗證列照兩次實跑的紀錄重寫：第一次清單外的 `ls`、`head` 是被權限層擋下、沒有執行，agent 讀了腳本開頭；第二次 `sizes 5` 的逾時是 agent 自己給的；主對話沒有留下自己數列數的紀錄。
+- 0.1.0 段改回發布時的文字（十九個位置）；變成二十一個位置記在 0.2.0 段。
+
+### 實測範圍
+
+- 量測與核對在實機上跑過一次（macOS 27.4，無頭模式）：45 列對 45 列，沒有指令失敗。清理指令沒有執行過，agent 仍標為未驗證（權限提示的次數沒有量到）。
+
 ## 0.2.1 — 2026-11-23
 
 0.1.0 發布後第二、三輪 spectra-verify 與 spectra-review 找到的問題。規格在 Spectra change `fix-disk-space-stop-and-count`（MacHelpdesk/mac-helpdesk#9）。
@@ -30,7 +68,7 @@
 ### Agent
 
 - 新增 `mac-disk-space:disk-space-measure`（`plugin/agents/disk-space-measure.md`，model `sonnet`，工具只有 Bash 與 Read）。它只跑五個唯讀指令（`probe`、`match`、`show`、`sizes 5`、`df -k /`），交回固定格式的報告，最後一行是核對數字。不清理、不改設定、不寫檔。
-- 唯讀界線靠工具清單與定義檔裡的封閉列舉。Claude Code 不提供針對 plugin subagent 的逐指令限制，所以平台不會強制這條界線。
+- 唯讀界線靠工具清單與定義檔裡的封閉列舉，這個 plugin 沒有用 hook 強制它。依 Claude Code 的 hooks 文件，plugin 的 `hooks/hooks.json` 在 subagent 裡也會執行，可以用來限制 agent 的指令；追蹤在 MacHelpdesk/mac-disk-space#8。
 
 ### Skill
 
@@ -60,6 +98,7 @@
 這些修正隨 0.2.0 發布，0.1.0 不含。0.1.0 在指令欄空白的列上會把理由印進指令欄，請更新。
 
 - 候選清單讀取時，指令欄空白的列不再整欄位移（連續的 tab 不再被合併）。
+- `candidates.tsv` 從十九個位置變成二十一個：`~/Library/CloudStorage` 拆成 Dropbox、OneDrive、Google Drive 三列。
 - 每次執行只建一個暫存目錄，結束時刪除；先前 `probe` 每次會留下五個。
 - 雲端同步資料夾的 `du` 與僅線上掃描共用同一個 60 秒；逾時被停止的掃描不會留在背景。`du` 以非零狀態結束時，那一列是 `not-measured`。
 - `online-only` 把 `evict.js` 沒有回報的檔案算成失敗，結束碼 2。
@@ -81,7 +120,7 @@
 
 ### 資料
 
-- `problems.json` 六筆，全部 `unverified`。`candidates.tsv` 二十一個位置（雲端同步資料夾依服務分列），四欄（路徑、種類、指令、理由）；`personal`、`cloud-sync`、`system` 沒有指令。
+- `problems.json` 六筆，全部 `unverified`。`candidates.tsv` 十九個位置，四欄（路徑、種類、指令、理由）；`personal`、`cloud-sync`、`system` 沒有指令。
 
 ### 實測範圍
 

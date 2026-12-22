@@ -31,6 +31,7 @@ printf '%s\n' "$out" | grep -qx 'online_only_done=1' && ok || bad "Dropbox done:
 printf '%s\n' "$out" | grep -qx 'online_only_failed=1' && ok || bad "Dropbox failed count: $out"
 [ "$rc" -eq 2 ] && ok || bad "a failed file should exit 2, got $rc"
 
+# spec-example: disk-space-online-only / refused paths
 # refused: outside the verified roots, a root that is not verified, and a symlink escape
 for p in "$H/Documents" "$H/Library/CloudStorage/OneDrive-Personal/x" "$DROPBOX/escape" "$H/Library/CloudStorage" "/tmp"; do
   : > "$EVICT_LOG"
@@ -39,12 +40,14 @@ for p in "$H/Documents" "$H/Library/CloudStorage/OneDrive-Personal/x" "$DROPBOX/
   [ ! -s "$EVICT_LOG" ] && ok || bad "$p reached evict"
 done
 
+# spec-example: disk-space-online-only / one of two files already online-only
 # files already online-only are skipped (DISK_SPACE_DATALESS_TEST marks paths as dataless)
 : > "$EVICT_LOG"
 out="$(DISK_SPACE_DATALESS_TEST="a.txt" /bin/bash "$TOOL" online-only "$ICLOUD/Notes")"
 printf '%s\n' "$out" | grep -qx 'online_only_skipped=1' && ok || bad "dataless file not skipped: $out"
 grep -c . "$EVICT_LOG" | grep -qx 1 && ok || bad "a dataless file reached evict"
 
+# spec-example: disk-space-online-only / what the evict step reported for two listed files
 # evict fails as a whole (prints nothing, exits 1): every listed file counts as failed
 printf '#!/bin/bash\ncat >/dev/null\nexit 1\n' > "$TMPD/evict_dead"; chmod +x "$TMPD/evict_dead"
 out="$(DISK_SPACE_EVICT="$TMPD/evict_dead" /bin/bash "$TOOL" online-only "$ICLOUD/Notes")"; rc=$?
@@ -68,8 +71,10 @@ printf '%s\n' "$out" | grep -qx 'online_only_failed=1' && ok || bad "the unrepor
 
 # an ok for a path that was not listed does not count
 printf '#!/bin/bash\ncat >/dev/null\necho "ok /somewhere/else"\n' > "$TMPD/evict_other"; chmod +x "$TMPD/evict_other"
-out="$(DISK_SPACE_EVICT="$TMPD/evict_other" /bin/bash "$TOOL" online-only "$ICLOUD/Notes")"
+out="$(DISK_SPACE_EVICT="$TMPD/evict_other" /bin/bash "$TOOL" online-only "$ICLOUD/Notes")"; rc=$?
 printf '%s\n' "$out" | grep -qx 'online_only_done=0' && ok || bad "an ok for an unlisted path counted: $out"
+printf '%s\n' "$out" | grep -qx 'online_only_failed=2' && ok || bad "an ok for an unlisted path: listed files not failed: $out"
+[ "$rc" -eq 2 ] && ok || bad "an ok for an unlisted path should exit 2, got $rc"
 
 # a large folder is listed by find, not one stat per file
 mkdir -p "$DROPBOX/many"; i=0; while [ $i -lt 2000 ]; do : > "$DROPBOX/many/f$i"; i=$((i+1)); done

@@ -41,6 +41,7 @@ out="$(/bin/bash "$TOOL" sizes 0)"
 elapsed=$(( $(date +%s) - start ))
 
 # Candidate sizes have time limits
+# spec-example: disk-space-probe / limits
 [ "$(row "$H/.cache/uv" | cut -f1)" = 24 ] && ok || bad "uv row: $(row "$H/.cache/uv")"
 [ "$(row "$H/.cache/uv" | cut -f4)" = "uv cache prune" ] && ok || bad "uv command missing"
 [ "$(row "$H/.cache/uv" | cut -f6)" = shipped ] && ok || bad "uv origin missing"
@@ -50,16 +51,19 @@ printf '%s\n' "$out" | grep -q "$H/unlisted" && bad "an unlisted folder was meas
 printf '%s\n' "$out" | grep -q "$H/missing" && bad "a missing location was printed" || ok
 
 # Cloud-synced locations report local footprint only
+# spec-example: disk-space-probe / local footprint and online-only share
 [ "$(row "$H/cloud" | cut -f1)" = 10 ] && ok || bad "cloud footprint: $(row "$H/cloud")"
 [ "$(row "$H/cloud" | cut -f7)" = 50 ] && ok || bad "cloud online-only share: $(row "$H/cloud")"
 [ -z "$(row "$H/.cache/uv" | cut -f7)" ] && ok || bad "a non-cloud row has an online-only share"
 
 # Unsafe paths are escaped (raw path measured, escaped on output)
+# spec-example: disk-space-probe / escaped and plain paths
 [ "$(row "$TMPD/shared/Alpha Library" | cut -f2)" = download ] && ok || bad "Alpha Library: $(row "$TMPD/shared/Alpha Library")"
 n="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | wc -l | tr -d ' ')"
 [ "$n" -eq 1 ] && ok || bad "want one unsafe row, got $n"
 printf '%s\n' "$out" | grep -qF '$(x) Library' && bad "metacharacter path printed unescaped" || ok
 [ "$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | cut -f1)" = 2 ] && ok || bad "unsafe row was not measured by its raw path"
+[ "$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | cut -f2)" = unsafe_download ] && ok || bad "unsafe row kind is not unsafe_download"
 
 # MIN_GB drops small measured rows, never not-measured rows
 out="$(/bin/bash "$TOOL" sizes 20)"
@@ -143,6 +147,20 @@ TABDIR="$H/tab$(printf '\t')dir"; mkdir -p "$TABDIR"; echo $((3 * GiB_KB)) > "$T
 printf '~/tab*\tcache\t\ttab test\n' > "$TMPD/c_tab.tsv"
 out="$(DISK_SPACE_CANDIDATES="$TMPD/c_tab.tsv" /bin/bash "$TOOL" sizes 0 2>/dev/null)"
 [ "$(printf '%s\n' "$out" | awk -F'\t' 'NF == 7 && $2 == "unsafe_cache"' | wc -l | tr -d ' ')" = 1 ] && ok || bad "a tab in a path did not give one 7-field unsafe row: $out"
+
+# spec-example: disk-space-probe / a candidate list that cannot be read
+printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n' > "$TMPD/only-local.tsv"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/no-such-list" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
+[ "$rc" -eq 2 ] && [ "$(printf '%s\n' "$out" | grep -c .)" -eq 1 ] && ok || bad "sizes without the shipped list printed '$out' (exit $rc), want the personal row and 2"
+printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\nbroken line\n' > "$TMPD/one-bad.tsv"
+DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/one-bad.tsv" /bin/bash "$TOOL" sizes 5 > "$TMPD/bad.out" 2>/dev/null; rc=$?
+[ "$rc" -eq 0 ] && [ "$(grep -c . "$TMPD/bad.out")" -eq 2 ] && ok || bad "with a malformed personal line sizes printed $(grep -c . "$TMPD/bad.out") rows (exit $rc), want 2 and 0"
+# the temporary directory exists but nothing can be created in it, as on a full disk:
+# the location is still listed, as not measured
+mkdir "$TMPD/full" "$TMPD/mk"; printf '#!/bin/bash\necho %s\n' "$TMPD/full" > "$TMPD/mk/mktemp"; chmod u+x "$TMPD/mk/mktemp"; chmod u-w "$TMPD/full"
+out="$(PATH="$TMPD/mk:$PATH" DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
+[ -d "$TMPD/full" ] && chmod u+w "$TMPD/full"
+[ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | cut -f1,3)" = "not-measured${T}$H/.cache/uv" ] && ok || bad "sizes that cannot write temporary files printed '$out' (exit $rc), want the location as not-measured and 0"
 
 echo "test_sizes: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

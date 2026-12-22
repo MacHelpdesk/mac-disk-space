@@ -35,6 +35,12 @@
 - **WHEN** a folder holds two files and one of them is already online-only
 - **THEN** one file reaches the evict step and `online_only_skipped=1` is printed
 
+##### Example: one of two files already online-only
+
+- **GIVEN** a folder inside iCloud Drive with two regular files, one of them marked `dataless`
+- **WHEN** `online-only` runs on the folder
+- **THEN** it prints `online_only_skipped=1` and the evict step is called for exactly one file
+
 ---
 ### Requirement: Unconfirmed files count as failed
 
@@ -55,14 +61,12 @@ A file SHALL count as done only when the evict step reported it as done, matched
 - **WHEN** the evict step exits with an error and prints nothing for two listed files
 - **THEN** `online-only` prints `online_only_done=0` and `online_only_failed=2` and exits 2
 
-<!-- @trace
-source: fix-disk-space-stop-and-count
-updated: 2026-11-23
-code:
-  - CLAUDE.md
-  - plugin/.claude-plugin/plugin.json
-  - plugin/agents/disk-space-measure.md
-  - README.md
-  - plugin/skills/disk-space/SKILL.md
-  - CHANGELOG.md
--->
+##### Example: what the evict step reported for two listed files
+
+| Evict step reported | done | failed | Exit |
+| ------------------- | ---- | ------ | ---- |
+| nothing, exit 1 | 0 | 2 | 2 |
+| the first file done, the second not at all | 1 | 1 | 2 |
+| the first file done twice, the second not at all | 1 | 1 | 2 |
+| done for a path that was not listed, nothing else | 0 | 2 | 2 |
+| the first file done, then TERM | 1 | 1 | 143 |

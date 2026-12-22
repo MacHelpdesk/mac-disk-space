@@ -10,7 +10,8 @@
 #                                    order. Each location gets at most 60 s, the run
 #                                    at most 300 s; a path holding a shell metacharacter
 #                                    or a control character is printed with printf %q and
-#                                    its kind prefixed with unsafe_
+#                                    its kind prefixed with unsafe_. Exit 2: a candidate
+#                                    list could not be read, so locations are missing
 #   disk-space.sh match [FILE]       known problems these signals fit (id, evidence status,
 #                                    origin, title; tab separated). Without a file it runs
 #                                    the probe. Exit 3: no match.
@@ -18,9 +19,13 @@
 #   disk-space.sh show ID            one problem: symptoms, cause, fixes, what does not work
 #   disk-space.sh validate           check problems.json, candidates.tsv and the personal
 #                                    additions; exit 1 on any malformed line or entry
-#   disk-space.sh candidates         every valid candidate line, shipped and personal:
+#   disk-space.sh candidates [PATH]  every valid candidate line, shipped and personal:
 #                                    origin, path, kind, command, reason (tab separated).
-#                                    A malformed line is reported on stderr and skipped
+#                                    A malformed line is reported on stderr and skipped.
+#                                    With PATH, only the lines whose path expands (~ and *,
+#                                    as sizes expands them) to PATH. Exit 3: none, 64:
+#                                    PATH is empty or more than one argument was given,
+#                                    2: a list could not be read
 #   disk-space.sh online-only PATH   make the downloaded files under PATH online-only.
 #                                    PATH must be inside iCloud Drive or a Dropbox folder,
 #                                    the two services verified on macOS 27.3. Prints
@@ -90,8 +95,25 @@ kb() { osascript -l JavaScript "$KBJS" "$@"; }
 # command field must be empty for personal, cloud-sync and system, because the skill
 # runs no command for those rows.
 check_candidates() {
-  [ -r "$2" ] || return 0
-  awk -F'\t' -v origin="$1" -v file="$2" '
+  local text st dir
+  if [ ! -e "$2" ]; then
+    # Missing, or hidden behind a folder this account cannot search? Look at the nearest
+    # folder that does exist.
+    dir="$(dirname "$2")"
+    [ -L "$2" ] && { echo "$2: a link whose target cannot be reached" >&2; return 2; }
+    while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do
+      [ -L "$dir" ] && { echo "$2: $dir is a link whose target cannot be reached" >&2; return 2; }
+      dir="$(dirname "$dir")"
+    done
+    [ -x "$dir" ] || { echo "$2: $dir cannot be searched" >&2; return 2; }
+    [ "$1" = local ] && return 0
+    echo "$2: the shipped candidate list is missing" >&2; return 2
+  fi
+  [ -f "$2" ] || { echo "$2: not a regular file" >&2; return 2; }
+  # Read first, parse after: status 1 below then only ever means a malformed line, and
+  # awk never sees a file name (it takes one holding "=" for a variable assignment).
+  text="$(cat < "$2")" || { echo "$2: cannot be read" >&2; return 2; }
+  printf '%s\n' "$text" | awk -F'\t' -v origin="$1" -v file="$2" '
     /^#/ || /^[[:space:]]*$/ { next }
     {
       why = ""
@@ -104,14 +126,40 @@ check_candidates() {
       print origin "\t" $0
     }
     END { exit bad }
-  ' "$2"
+  '
+  st=$?
+  [ "$st" -le 1 ] && return "$st"
+  echo "$2: reading it failed" >&2
+  return 2
 }
 
 candidates() {
-  local rc=0
-  check_candidates shipped "$CANDIDATES" || rc=1
-  check_candidates local "$LOCAL_CANDIDATES" || rc=1
+  # 1: a malformed line was left out; 2: a list could not be read, so lines are missing
+  local rc=0 st=0
+  check_candidates shipped "$CANDIDATES" || rc=$?
+  check_candidates local "$LOCAL_CANDIDATES" || st=$?
+  [ "$st" -gt "$rc" ] && rc=$st
   return $rc
+}
+
+# candidate_for PATH: the candidate lines whose path pattern expands to PATH, expanded
+# the way sizes expands it. 3: every list was read and no line matched; 2: a list could
+# not be read or the line could not be printed.
+candidate_for() {
+  local want="$1" all line rest pattern p oldifs="$IFS" TAB='	' found=3
+  all="$(candidates)"; [ $? -le 1 ] || return 2
+  while IFS= read -r line; do
+    rest="${line#*"$TAB"}"
+    pattern="${rest%%"$TAB"*}"
+    case "$pattern" in '~'*) pattern="$HOME${pattern#\~}" ;; esac
+    IFS='
+'
+    for p in $pattern; do
+      if [ "$p" = "$want" ]; then printf '%s\n' "$line" || return 2; found=0; break; fi
+    done
+    IFS="$oldifs"
+  done < <(printf '%s\n' "$all")
+  return $found
 }
 
 # plist_get FILE KEYPATH: the raw value, or nothing when the key is missing
@@ -263,13 +311,16 @@ emit_row() {
 
 sizes() {
   local min="${1:-1}" started="$SECONDS" origin pattern kind command reason p left
-  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0
-  candidates > "$TMPD/candidates"
+  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0 all
+  # A list that could not be read leaves locations out: measure the rest, then exit 2.
+  # Kept in memory: a disk too full for a temporary file must not cut the list short.
+  all="$(candidates)"; [ $? -ge 2 ] && lists=2
   oldifs="$IFS"
   local line TAB='	'
   # Split on single tabs by hand: read with IFS set to a tab merges consecutive tabs,
   # which would move the reason into the empty command field.
   while IFS= read -r line; do
+    [ -n "$line" ] || continue
     origin="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
     pattern="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
     kind="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
@@ -305,7 +356,8 @@ sizes() {
       emit_row "$gb" "$kind" "$p" "$command" "$reason" "$origin" "$online"
     done
     IFS="$oldifs"
-  done < "$TMPD/candidates"
+  done < <(printf '%s\n' "$all")
+  return $lists
 }
 
 # physical PATH: the path with every symlink resolved, or nothing
@@ -402,9 +454,10 @@ probe() {
   echo "probe_result=$result"
 }
 
-usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
-tmpdir
+# candidates needs no temporary directory, so a full disk cannot make a lookup fail
+case "${1:-}" in candidates) ;; *) tmpdir ;; esac
 case "${1:-}" in
   probe) probe ;;
   # Rows are printed as each location is measured, in the order of the candidate list,
@@ -426,7 +479,15 @@ case "${1:-}" in
     [ "$rc" -eq 0 ] && echo "candidates are valid"
     exit $rc
     ;;
-  candidates) candidates; exit 0 ;;
+  candidates)
+    # Refused rather than guessed: an empty PATH would list everything, and a PATH split
+    # at a space would look up another row, whose command is not the one asked about.
+    if [ "$#" -gt 2 ]; then echo "candidates takes one PATH; quote a path that holds spaces" >&2; exit 64; fi
+    if [ "$#" -eq 2 ]; then
+      [ -n "$2" ] || { echo "candidates: PATH is empty" >&2; exit 64; }
+      candidate_for "$2"; exit $?
+    fi
+    candidates; exit 0 ;;
   online-only) online_only "${2:-}"; exit $? ;;
   *) usage ;;
 esac

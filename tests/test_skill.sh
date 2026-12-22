@@ -39,5 +39,54 @@ awk -F'\t' '$2 == "cloud-sync" && $1 ~ /Dropbox/' plugin/data/candidates.tsv | g
 # every kind that can lack a command has a row in the boundary tables for that case
 grep -q '指令欄是空的列' "$S" && ok || bad "no rule for cache/download/build rows without a command"
 
+# section HEADING: the lines under a "## " heading up to the next "## " heading
+section() { awk -v h="$1" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' "$S"; }
+# row_cell2 HEADING N: numbered row N of the table under a "### " heading
+row_cell2() { awk -v h="$1" -v n="$2" 'index($0, h) == 1 { on = 1; next } on && /^### / { exit } on && index($0, "| " n " |") == 1 { print; exit }' "$S"; }
+
+# spec-example: disk-space-skill / columns of the per-row table
+header="$(section '## Step 2' | grep '^| #' | head -n 1)"
+[ "$header" = '| # | 位置 | 大小 | 是什麼、刪了會失去什麼 | 清理方式 | 能拿回多少 |' ] && ok || bad "Step 2 table header is '$header'"
+section '## Step 2' | grep -qF '先講「清單只決定要量哪裡，不決定可以刪」' && ok || bad "Step 2 does not say the list decides where to measure first"
+
+# spec-example: disk-space-skill / steps for one named row
+steps="$(section '## Step 3' | sed '/^### /,$d' | grep '^[0-9]\. ')"
+[ "$(printf '%s\n' "$steps" | grep -c .)" = 3 ] && ok || bad "Step 3 does not have exactly three steps"
+printf '%s\n' "$steps" | sed -n 1p | grep -q '^1\. `df -k /`' && ok || bad "Step 3 step 1 is not df -k /"
+want2='2. 做那一列的動作。判定表上有清理指令的列，只執行下面〈執行前問一次〉裡使用者同意的那個指令。沒有清理指令的列分兩種：標「先問」的（改成僅線上、刪除本機快照），也在〈執行前問一次〉裡一起問，同意了才做；標「由你自己」的，只說明步驟與會失去什麼，不動手，也不用跑第 1、3 步的 `df`。'
+[ "$(printf '%s\n' "$steps" | sed -n 2p)" = "$want2" ] && ok || bad "Step 3 step 2 is not: $want2"
+section '## Step 3' | grep -qF '整個路徑放在一對單引號裡，當成一個參數' && ok || bad "Step 3 does not say to pass the path as one argument"
+
+# spec-example: disk-space-skill / what a lookup result leads to
+lk="$(awk 'index($0, "### 執行前問一次") == 1 { on = 1; next } on && /^##/ { exit } on && /^\| / && !/^\| *-/ { print }' "$S" | sed 1d | awk -F'|' '{ for (i = 2; i < NF; i++) gsub(/^ +| +$/, "", $i); print $2 "|" $3 "|" $4 }')"
+want_lk='0|恰好一行可執行|列出那一行
+0|不只一行可執行|每一行可執行的都列出，請使用者選一個，或都不執行
+0|有印出，但沒有一行可執行|不執行任何指令，照印出的種類套界線表說明
+0|沒有|查找失敗，不執行任何指令，跟使用者說查找沒有回傳任何一行
+3|沒有|這一列不在候選清單裡，不執行任何指令，跟使用者說
+其他|任何內容|查找失敗，不執行任何指令，把錯誤訊息給使用者看'
+[ "$lk" = "$want_lk" ] && ok || bad "lookup result table differs from the Example:
+$lk"
+printf '%s\n' "$steps" | sed -n 3p | grep -q '^3\. `df -k /`' && ok || bad "Step 3 step 3 is not df -k /"
+
+# spec-example: disk-space-skill / rows of the table of things asked first
+[ "$(table_rows "### 先問")" = 3 ] && ok || bad "table of things asked first does not have 3 rows"
+row_cell2 "### 先問" 1 | grep -qF '`disk-space.sh candidates <路徑>`' && ok || bad "asked-first row 1 does not take the command from disk-space.sh candidates"
+row_cell2 "### 先問" 1 | grep -qF '`cache`、`download`、`build`' && ok || bad "asked-first row 1 does not name the three kinds"
+row_cell2 "### 先問" 2 | grep -qF 'disk-space.sh online-only <路徑>' && ok || bad "asked-first row 2 is not online-only"
+row_cell2 "### 先問" 3 | grep -qF '刪除時光機本機快照' && ok || bad "asked-first row 3 is not deleting local snapshots"
+
+# spec-example: disk-space-skill / rows of the table of things left to the user
+[ "$(table_rows "### 只說明步驟")" = 5 ] && ok || bad "table of things left to the user does not have 5 rows"
+row_cell2 "### 只說明步驟" 1 | grep -qF '`personal`' && ok || bad "left-to-user row 1 does not name personal rows"
+row_cell2 "### 只說明步驟" 2 | grep -qF '指令欄是空的列' && ok || bad "left-to-user row 2 is not rows without a command"
+row_cell2 "### 只說明步驟" 3 | grep -qF '關掉程式' && ok || bad "left-to-user row 3 is not quitting programs"
+row_cell2 "### 只說明步驟" 4 | grep -qF 'OneDrive、Google Drive' && ok || bad "left-to-user row 4 is not the unverified services"
+row_cell2 "### 只說明步驟" 5 | grep -qF '`system`' && ok || bad "left-to-user row 5 is not system rows"
+
+# spec-example: disk-space-skill / the never list agrees with the knowledge base
+[ "$never_kb" = 5 ] && [ "$never_skill" = 5 ] && ok || bad "never list: problems.json has $never_kb, SKILL.md has $never_skill, want 5"
+grep -q '一共五項' "$S" && ok || bad "SKILL.md does not state 一共五項"
+
 echo "test_skill: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
