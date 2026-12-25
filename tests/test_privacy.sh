@@ -77,6 +77,15 @@ for text in "$U${AT}example.com.evil.tw" "$U${AT}example.community" "$U${AT}exam
   [ "$(check "$text")" = 1 ] && ok || bad "not flagged: $text"
 done
 
+# a hyphen that no letter or digit follows does not continue the label: a compact HTML comment and
+# a trailing hyphen do not hide the address before them (#12)
+for text in "<!--$U${AT}gmail.com-->" "$U${AT}gmail.com-" "$U${AT}gmail.com-- then" "$U${AT}gmail.com-."; do
+  [ "$(check "$text")" = 1 ] && ok || bad "not flagged: $text"
+done
+for text in "<!--$U${AT}example.com-->" "$U${AT}Example.Org-"; do
+  [ "$(check "$text")" = 0 ] && ok || bad "flagged an allowed value: $text"
+done
+
 # the local part is taken whole (RFC 5322 atext and dots) and the address is reported as file:line:address (#12)
 Q="o'ne""il"; BANG="!"
 case "$(output "write to <$Q${AT}gmail.com>")" in *"file.txt:1:$Q${AT}gmail.com
