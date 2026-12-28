@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-28
+
+新增 skill `snapshot-clear`（MacHelpdesk/mac-disk-space#19）：只處理時光機本機快照，不必先跑整台 Mac 的量測。
+
+- 先量快照數量與可用空間，說明會失去什麼，問一次才刪，刪完量到空間不再增加為止。
+- 回答「有沒有容量上限」：`tmutil` 沒有這種設定，`setquota` 只管備份碟。
+- 先用不帶 `sudo` 的 `tmutil deletelocalsnapshots /`，被拒絕才開終端機視窗（#14 的觀察）。`disk-space` skill 的文字沒有改。
+- `tests/test_snapshot_skill.sh`：刪除一定在〈先問〉、程式碼區塊裡沒有別的會改動東西的 `tmutil` 指令、沒試過的做法標為未驗證。
+
+實測範圍：刪除指令手動看過兩次（macOS 27.4、管理者帳號）；skill 本身還沒有從頭到尾實跑過。
+
 ## 0.2.2 — 2026-12-22
 
 PR #5（0.2.0）合併時的 verify 是 FAIL，這一版修掉還在的幾項。規格在 Spectra change `idd-3-fix-agent-verify-findings`、`idd-3-fix2`、`idd-3-fix3`、`idd-3-fix4`、`idd-3-fix5`、`idd-3-fix6` 與 `idd-3-fix7`（MacHelpdesk/mac-disk-space#3）。
