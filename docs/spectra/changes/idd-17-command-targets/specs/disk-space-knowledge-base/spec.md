@@ -1,0 +1,99 @@
+## ADDED Requirements
+
+### Requirement: Cloud-synced folders never get a cleaning command
+
+Whatever a candidate list says, `candidates`, `sizes` and `acts-on` SHALL NOT hand out a command for a location that is, lies inside, or holds a cloud-synced folder, compared without regard to letter case, both as written and with symlinks resolved. The cloud-synced folders are `~/Library/CloudStorage`, `~/Library/Mobile Documents`, and folders in the home directory whose names start with `Dropbox`, `OneDrive` or `Google Drive`; this list is closed. A `cache`, `download` or `build` line for a location inside one SHALL be handed out as kind `cloud-sync`; a line for a location that holds one, or that exists and whose target cannot be resolved to a folder or a plain file, SHALL be handed out as kind `personal`; both with an empty command. In the listing without a PATH, a `*` line SHALL lose its command when any location it expands to does. `validate` SHALL name each line that loses its command this way and exit 1.
+
+#### Scenario: A personal line for a folder inside Dropbox
+
+- **WHEN** a personal candidate line gives a folder inside `~/Library/CloudStorage/Dropbox` the kind `cache` and a command
+- **THEN** `candidates` with that path prints kind `cloud-sync` and no command, and `validate` names the line and exits 1
+
+##### Example: listed paths and the command that is handed out
+
+| Path listed as `cache` with a command | Kind | Command | validate |
+| ------------------------------------- | ---- | ------- | -------- |
+| an ordinary folder, or a link to one | `cache` | as listed | 0 |
+| a folder inside `~/Library/CloudStorage`, in any letter case, also when it does not exist | `cloud-sync` | none | 1 |
+| a folder inside `~/Library/Mobile Documents` | `cloud-sync` | none | 1 |
+| a folder inside `~/Dropbox Old` | `cloud-sync` | none | 1 |
+| a link to a folder inside `~/Library/CloudStorage` | `cloud-sync` | none | 1 |
+| `~/Library`, or `~` | `personal` | none | 1 |
+| a link to a file | `personal` | none | 1 |
+
+---
+### Requirement: Where a cleaning command acts
+
+`disk-space.sh acts-on PATH` SHALL print, for each line that `candidates PATH` prints with kind `cache`, `download` or `build` and a command, one line with a status, a folder and the command, tab separated. It SHALL learn the folder by running the tool's own read-only query, for at most 20 seconds, and SHALL NOT run the cleaning command. The queries are, for exactly these commands: `uv cache dir` for `uv cache prune`; `pip cache dir` for `pip cache purge`; `npm config get cache` for `npm cache clean --force`; `brew --cache` for `brew cleanup --prune=all`. This list is closed. The status SHALL be `same` when the folder is PATH by its identity on disk, `cloud` when the folder is, lies inside or holds a cloud-synced folder, `elsewhere` for any other folder, and `unknown`, with an empty folder, when there is no query for the command or the query fails, runs out of time, or answers with anything but one absolute path. It SHALL exit 0 when it printed a line, 3 when PATH has no command to run, 64 when it is not given exactly one non-empty PATH, and 2 as `candidates` does. The reason of a shipped line whose command also removes files outside its folder SHALL say so.
+
+#### Scenario: The cache was moved
+
+- **WHEN** `UV_CACHE_DIR` points to another folder and the user names the row `~/.cache/uv`
+- **THEN** `acts-on` prints `elsewhere`, that other folder and `uv cache prune`
+
+##### Example: where a command acts
+
+| Command | The tool answers | Status |
+| ------- | ---------------- | ------ |
+| `uv cache prune` | the named folder, also in other letter case | `same` |
+| `uv cache prune` | another folder | `elsewhere` |
+| `uv cache prune` | a link to a folder inside `~/Library/CloudStorage` | `cloud` |
+| `uv cache prune` | an error, a relative path, nothing, or two lines | `unknown` |
+| `uv cache prune` | the tool is not installed | `unknown` |
+| any command not in the list of queries | not asked | `unknown` |
+
+## MODIFIED Requirements
+
+### Requirement: Candidate lookup by measured path
+
+`disk-space.sh candidates PATH` SHALL print, in the same format as `candidates` without an argument (origin, path, kind, command, reason; tab separated), every valid candidate line, shipped or personal, whose path field expands to PATH when `~` at its start is replaced by the home directory and `*` patterns are expanded the way `sizes` expands them. It SHALL exit 0 when it printed at least one line and 3 when no line matched. It SHALL print no candidate line and exit 64 when PATH is empty or when more than one argument is given. It SHALL exit 2 when the shipped list is missing, when a list that exists cannot be read, or when writing a matching line fails; a reader that closes the pipe early ends it with the status of that signal, which is neither 0 nor 3; a personal list that does not exist is not a failure, and counts as not existing only when the nearest existing folder on its path can be searched and nothing on that path is a link whose target cannot be reached. It SHALL NOT need a temporary directory. When PATH holds a character that `sizes` treats as unsafe, the kind of each printed line SHALL be prefixed with `unsafe_`; the path field stays the pattern of the list. The origin SHALL be `shipped` only for the list that comes with the plugin, `local` for the personal list, and `override` when `DISK_SPACE_CANDIDATES` names another file. It SHALL only read, and SHALL report and skip malformed lines as `candidates` does.
+
+#### Scenario: The path of a measured row
+
+- **WHEN** `sizes` printed a row for `~/.cache/uv` expanded to the home directory
+- **THEN** `candidates` with that expanded path prints the shipped line for `~/.cache/uv` with its kind and command, and exits 0
+
+##### Example: lookups
+
+| PATH given | Candidate lines | Printed | Exit |
+| ---------- | --------------- | ------- | ---- |
+| `$HOME/.cache/uv` | shipped `~/.cache/uv`, kind `cache`, command `uv cache prune` | that line, origin `shipped` | 0 |
+| `$HOME/cloud-A` (the folder exists) | shipped `~/cloud-*`, kind `cloud-sync` | that line | 0 |
+| `$HOME/elsewhere` | no line expands to it | nothing | 3 |
+| `$HOME/mine` | personal `~/mine`, kind `cache`, a command | that line, origin `local` | 0 |
+
+##### Example: arguments refused
+
+| Call | Printed | Exit |
+| ---- | ------- | ---- |
+| `candidates ""` | no candidate line | 64 |
+| `candidates "$HOME/mine" staging` | no candidate line | 64 |
+| `candidates "$HOME/mine staging"`, with that path listed | its line | 0 |
+
+##### Example: lists that cannot be read
+
+| Condition | Exit |
+| --------- | ---- |
+| reading a list ends in an error | 2 |
+| the personal list exists and is not readable | 2 |
+| a folder anywhere on the personal list's path cannot be searched | 2 |
+| the personal list is a link whose target cannot be reached | 2 |
+| the shipped list is missing | 2 |
+| no personal list, PATH not in the shipped list | 3 |
+| standard output is closed, so the matching line cannot be written | 2 |
+| another line of the personal list is malformed, PATH is listed | 0 |
+
+##### Example: unsafe paths in a lookup
+
+| PATH | Kind printed for a `cache` line |
+| ---- | ------------------------------- |
+| a folder named `a;b` | `unsafe_cache` |
+| a folder named `my cache` | `cache` |
+
+##### Example: origins
+
+| Shipped list read from | Origin |
+| ---------------------- | ------ |
+| the plugin's own `candidates.tsv` | `shipped` |
+| `DISK_SPACE_CANDIDATES` naming a link to that same file | `shipped` |
+| `DISK_SPACE_CANDIDATES` naming another file | `override` |

@@ -6,7 +6,7 @@
 ~/.cache/uv	cache	uv cache prune	uv 的套件快取；與虛擬環境共用磁碟區塊，清了能拿回多少要清了才知道，之後安裝會重新下載
 ~/Library/Caches/pip	cache	pip cache purge	pip 的套件快取；之後安裝會重新下載
 ~/.npm	cache	npm cache clean --force	npm 的套件快取；之後安裝會重新下載
-~/Library/Caches/Homebrew	cache	brew cleanup --prune=all	Homebrew 下載過的安裝檔與舊版本；之後安裝會重新下載
+~/Library/Caches/Homebrew	cache	brew cleanup --prune=all	Homebrew 下載過的安裝檔；之後安裝會重新下載。這個指令也會移除已安裝套件的舊版本，那些檔案在 Homebrew 的安裝位置，不在這個資料夾
 ~/.cache/huggingface	download		Hugging Face 下載的模型與資料集；可重新下載，但檔案大、重新下載很久；若放了自己訓練的結果就不是可重建的
 ~/.ollama	download		Ollama 下載的模型；可用 ollama rm 逐一刪除
 ~/.lmstudio	download		LM Studio 下載的模型

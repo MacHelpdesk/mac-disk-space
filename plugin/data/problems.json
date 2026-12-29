@@ -56,7 +56,7 @@
       ] },
       "cause": "本機快照保留了建立之後被刪除或改寫的檔案的舊版本；快照還在，那些磁碟區塊就不會釋放。時光機開著時會定期建新的快照。",
       "fixes": [
-        { "id": "delete-local-snapshots", "action": "刪除時光機本機快照", "class": "ask", "command": "sudo tmutil deletelocalsnapshots /", "side_effects": "快照裡保留的「快照之後被改寫或刪掉的檔案的舊版本」會消失，救不回來；下一次備份可能要從頭掃描。需要管理者密碼：開終端機視窗，由使用者自己輸入", "verify": "local_snapshots 是 0，並且 df -k 的可用空間變多", "evidence": "unverified" }
+        { "id": "delete-local-snapshots", "action": "刪除時光機本機快照", "class": "ask", "command": "tmutil deletelocalsnapshots /", "side_effects": "快照裡保留的「快照之後被改寫或刪掉的檔案的舊版本」會消失，救不回來；下一次備份可能要從頭掃描。不帶 sudo 被拒絕時才需要管理者密碼：開終端機視窗，由使用者自己輸入", "verify": "local_snapshots 是 0，並且 df -k 的可用空間變多", "evidence": "unverified" }
       ],
       "evidence": { "status": "unverified", "note": "訊號與現象在 macOS 27.3 實際觀察到（刪快照後可用空間在幾分鐘內持續回升）；工具本身還沒有跑過這個解法" }
     },
@@ -68,7 +68,7 @@
       "cause": "系統有一批可以清除的資料（本機快照、iCloud 已上傳的檔案、系統快取等），需要空間時會先清掉。purgeable_gb 是它們的總量，沒有辦法單獨算出快照佔多少。",
       "fixes": [
         { "id": "explain", "action": "向使用者說明這個數字包含快照與其他可清除資料，不是只有快照", "class": "direct", "evidence": "unverified" },
-        { "id": "delete-local-snapshots", "action": "刪除時光機本機快照", "class": "ask", "command": "sudo tmutil deletelocalsnapshots /", "side_effects": "同 local-snapshots-hold-deleted-data", "verify": "purgeable_gb 變小，df -k 的可用空間變多", "evidence": "unverified" }
+        { "id": "delete-local-snapshots", "action": "刪除時光機本機快照", "class": "ask", "command": "tmutil deletelocalsnapshots /", "side_effects": "同 local-snapshots-hold-deleted-data", "verify": "purgeable_gb 變小，df -k 的可用空間變多", "evidence": "unverified" }
       ],
       "evidence": { "status": "unverified", "note": "量法在 macOS 27.3 實測過（兩個容量值相減）；它包含哪些資料沒有逐項驗證" }
     },

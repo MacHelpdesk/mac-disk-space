@@ -44,7 +44,7 @@ elapsed=$(( $(date +%s) - start ))
 # spec-example: disk-space-probe / limits
 [ "$(row "$H/.cache/uv" | cut -f1)" = 24 ] && ok || bad "uv row: $(row "$H/.cache/uv")"
 [ "$(row "$H/.cache/uv" | cut -f4)" = "uv cache prune" ] && ok || bad "uv command missing"
-[ "$(row "$H/.cache/uv" | cut -f6)" = shipped ] && ok || bad "uv origin missing"
+[ "$(row "$H/.cache/uv" | cut -f6)" = override ] && ok || bad "uv origin missing"
 [ "$(row "$H/slowdir" | cut -f1)" = not-measured ] && ok || bad "slow row: $(row "$H/slowdir")"
 [ "$elapsed" -lt 15 ] && ok || bad "a slow location blocked the run (${elapsed}s)"
 printf '%s\n' "$out" | grep -q "$H/unlisted" && bad "an unlisted folder was measured" || ok
@@ -87,7 +87,7 @@ grep -q 'Terminated' "$TMPD/err" && bad "job-control noise on stderr" || ok
 out="$(/bin/bash "$TOOL" sizes 0 2>/dev/null)"
 [ -z "$(row "$H/cloud" | cut -f4)" ] && ok || bad "empty command shifted: field 4 is '$(row "$H/cloud" | cut -f4)'"
 [ "$(row "$H/cloud" | cut -f5)" = "synced folder" ] && ok || bad "reason lost: field 5 is '$(row "$H/cloud" | cut -f5)'"
-[ "$(row "$H/cloud" | cut -f6)" = shipped ] && ok || bad "origin shifted: field 6 is '$(row "$H/cloud" | cut -f6)'"
+[ "$(row "$H/cloud" | cut -f6)" = override ] && ok || bad "origin shifted: field 6 is '$(row "$H/cloud" | cut -f6)'"
 [ "$(row "$H/.cache/uv" | cut -f5)" = "uv cache" ] && ok || bad "reason of a row with a command: '$(row "$H/.cache/uv" | cut -f5)'"
 
 # du fails (permission denied) -> not-measured, never the partial number
