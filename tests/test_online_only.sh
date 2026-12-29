@@ -53,6 +53,15 @@ printf '%s' "$err" | grep -q 'candidate list' && ok || bad "the refusal does not
 /bin/bash "$TOOL" online-only "$ICLOUD/Notes/" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 0 ] && ok || bad "a listed folder written with a trailing slash was refused (exit $rc)"
 
+# a name holding a newline is refused, not taken for the file without it
+NLF="$ICLOUD/note
+"; echo 1 > "$ICLOUD/note"; echo 2 > "$NLF"
+printf '~/Library/Mobile Documents/com~apple~CloudDocs/note*\tcloud-sync\t\tr\n' >> "$DISK_SPACE_CANDIDATES"; : > "$EVICT_LOG"
+/bin/bash "$TOOL" online-only "$NLF" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 64 ] && [ ! -s "$EVICT_LOG" ] && ok || bad "a name holding a newline was not refused (exit $rc)"
+/bin/bash "$TOOL" online-only "$ICLOUD/note" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ] && ok || bad "a listed file was refused (exit $rc)"
+
 # spec-example: disk-space-online-only / one of two files already online-only
 # files already online-only are skipped (DISK_SPACE_DATALESS_TEST marks paths as dataless)
 : > "$EVICT_LOG"

@@ -50,6 +50,56 @@ check_guard '~/plain/../Library/CloudStorage/Dropbox/cache' "$HOME/plain/../Libr
 check_guard '~/Library' "$HOME/Library" 'personal|'
 check_guard '~' "$HOME" 'personal|'
 check_guard '~/link-to-file' "$HOME/link-to-file" 'personal|'
+# .. is taken from where a link leads, as the system does, not from how the path is written
+mkdir -p "$CS/Dropbox/sub" "$HOME/cache"; ln -s "$CS/Dropbox/sub" "$HOME/jump"
+check_guard '~/jump/../cache' "$HOME/jump/../cache" 'cloud-sync|'
+# a folder that does not exist yet, below a link into a cloud-synced folder
+check_guard '~/jump/not-created/x' "$HOME/jump/not-created/x" 'cloud-sync|'
+check_guard '~/plain/not-created' "$HOME/plain/not-created" 'cache|danger --all'
+ln -s "$HOME/gone" "$HOME/dangling"
+check_guard '~/dangling' "$HOME/dangling" 'personal|'
+check_guard '~/dangling/x' "$HOME/dangling/x" 'personal|'
+check_guard '~/nope/../plain' "$HOME/nope/../plain" 'personal|'
+# older clients' folders in any letter case; a plain file with such a name is not one
+mkdir -p "$HOME/onedrive work/c"; echo n > "$HOME/Dropbox-notes.txt"
+check_guard '~/onedrive work/c' "$HOME/onedrive work/c" 'cloud-sync|'
+check_guard '~/Dropbox-notes.txt' "$HOME/Dropbox-notes.txt" 'cache|danger --all'
+# a cloud-synced folder whose name holds a newline
+NL="$HOME/Dropbox A
+B"; mkdir -p "$NL/c"; ln -s "$NL/c" "$HOME/nl-alias"
+check_guard '~/nl-alias' "$HOME/nl-alias" 'cloud-sync|'
+# the same folder under the other name macOS gives its data volume
+FL="/System/Volumes/Data$CS/Dropbox/cache"
+if [ "$FL" -ef "$CS/Dropbox/cache" ]; then
+  check_guard "$FL" "$FL" 'cloud-sync|'
+  check_guard "/System/Volumes/Data$HOME/Library" "/System/Volumes/Data$HOME/Library" 'personal|'
+  check_guard "/System/Volumes/Data$HOME/Library/CloudStorage/new" "/System/Volumes/Data$HOME/Library/CloudStorage/new" 'cloud-sync|'
+else
+  echo "note: no second name for this folder here, the data-volume cases did not run"
+fi
+# a root that is a link to a folder whose name ends in a newline
+D="$TMPD/synced
+"; mkdir -p "$D/cache"; ln -s "$D" "$HOME/Dropbox"; ln -s "$D/cache" "$HOME/tail-alias"
+check_guard '~/tail-alias' "$HOME/tail-alias" 'cloud-sync|'
+rm "$HOME/Dropbox"
+# a relative path named - is a folder, not "the previous folder"
+mkdir -p "$CS/Dropbox/-"; printf -- '-\tcache\tc\tr\n' > "$L"
+out="$(cd "$CS/Dropbox" && OLDPWD="$HOME/plain" run candidates -)"
+[ "$(fields "$out")" = 'cloud-sync|' ] && ok || bad "a folder named - inside Dropbox printed '$out'"
+# a line without a command has the same kind in the listing as in a lookup
+printf '~/Library/CloudStorage/Dropbox\tcache\t\tr\n' > "$L"
+[ "$(fields "$(run candidates)")" = 'cloud-sync|' ] && ok || bad "the listing keeps the kind cache for a cloud folder without a command"
+run validate >/dev/null 2>&1 && ok || bad "validate rejects a cloud line that has no command"
+
+# only * is a pattern: other characters of a listed path, or of the home folder, are literal
+mkdir -p "$HOME/a[b]" "$HOME/ab"
+printf '~/a[b]\tcache\tc\tr\n' > "$L"
+[ -n "$(run candidates "$HOME/a[b]")" ] && ok || bad "a listed path with brackets is not found"
+[ -z "$(run candidates "$HOME/ab")" ] && ok || bad "a listed path with brackets matched another folder"
+mkdir -p "$TMPD/h[x]/keep-1" "$TMPD/hx/keep-1"
+printf '~/keep-*\tcache\tc\tr\n' > "$L"
+[ -n "$(HOME="$TMPD/h[x]" run candidates "$TMPD/h[x]/keep-1")" ] && ok || bad "a home folder with brackets breaks a * line"
+[ -z "$(HOME="$TMPD/h[x]" run candidates "$TMPD/hx/keep-1")" ] && ok || bad "a home folder with brackets matched another home"
 
 # the row sizes prints carries no command either
 printf '~/link-to-cloud\tcache\tdanger --all\tr\n' > "$L"
@@ -92,10 +142,15 @@ tool uv "cache dir" "echo '$HOME/elsewhere'"
 want_acts "another folder" "$HOME/.cache/uv" "elsewhere$T$HOME/elsewhere${T}uv cache prune" 0
 tool uv "cache dir" "echo '$HOME/link-to-cloud'"
 want_acts "a cloud-synced folder" "$HOME/.cache/uv" "cloud$T$HOME/link-to-cloud${T}uv cache prune" 0
-for reply in "exit 1" "echo relative/path" "echo" "echo /a; echo /b" "printf '/a\\tb\\n'"; do
+for reply in "exit 1" "echo relative/path" "echo" "echo /a; echo /b" "printf '/a\\tb\\n'" "printf '/a\\n\\n'" "echo '$HOME/dangling'"; do
   tool uv "cache dir" "$reply"
   want_acts "reply: $reply" "$HOME/.cache/uv" "unknown$T${T}uv cache prune" 0
 done
+tool uv "cache dir" "printf '%s' '$HOME/.cache/uv'"
+want_acts "an answer without a newline" "$HOME/.cache/uv" "same$T$HOME/.cache/uv${T}uv cache prune" 0
+sed 's/uv cache prune/uv  cache prune /' "$L" > "$TMPD/spaces.tsv"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/spaces.tsv" acts "$HOME/.cache/uv" | cut -f1)"
+[ "$out" = same ] && ok || bad "a command with extra spaces is not recognised: '$out'"
 rm "$B/uv"
 want_acts "the tool is not installed" "$HOME/.cache/uv" "unknown$T${T}uv cache prune" 0
 want_acts "a command with no known query" "$HOME/plain" "unknown$T${T}mystery --all" 0
@@ -105,6 +160,8 @@ want_acts "a path that is not listed" "$HOME/nowhere" "" 3
 acts >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on without a path should exit 64"
 acts "" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on with an empty path should exit 64"
 acts a b >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on with two paths should exit 64"
+TMPDIR="$TMPD/none" acts "" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on without a temporary folder and an empty path should exit 64"
+TMPDIR="$TMPD/none" acts "$HOME/nowhere" >/dev/null 2>&1; [ $? -eq 3 ] && ok || bad "acts-on without a temporary folder and an unlisted path should exit 3"
 DISK_SPACE_CANDIDATES="$TMPD/gone" acts "$HOME/.npm" >/dev/null 2>&1; [ $? -eq 2 ] && ok || bad "acts-on with a missing list should exit 2"
 
 # the shipped commands all have a query, or are on the short list of those without one
