@@ -11,9 +11,12 @@
 #      system's shared folder, not anyone's home, and is allowed
 #   3. a UUID other than 00000000-0000-0000-0000-000000000000
 #   4. an email address, except at the RFC 2606 example domains (example.com, example.org,
-#      example.net and their subdomains). Spectra writes `created_by` and `archived_by` as
-#      "name <email>" from git config into docs/spectra/changes/**/.openspec.yaml; keep the
-#      name and remove the address (MacHelpdesk/mac-disk-space#9).
+#      example.net and their subdomains, in any letter case). The local part is RFC 5322
+#      atext and dots; the domain is taken as whole labels, so a top-level label that runs
+#      into digits is not an address and is not cut short (#12). Spectra writes `created_by`
+#      and `archived_by` as "name <email>" from git config into
+#      docs/spectra/changes/**/.openspec.yaml; keep the name and remove the address
+#      (MacHelpdesk/mac-disk-space#9).
 #
 # Usage: scripts/check-privacy.sh        (from the repo root)
 
@@ -25,8 +28,13 @@ PRIVATE_IP='(^|[^0-9.])(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-
 HOME_PATH='/(Users|home)/[A-Za-z0-9._-]+/'
 UUID='[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}'
 ZERO_UUID='00000000-0000-0000-0000-000000000000'
-EMAIL='[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'
-EXAMPLE_EMAIL='@([A-Za-z0-9-]+\.)*example\.(com|org|net)([^A-Za-z0-9.-]|$)'
+# the match takes what follows the top-level label: any run of dots and hyphens, then one
+# character that cannot continue a label (or the end of the line). So a label is never cut
+# short, and a dot or a hyphen counts as an end only when no letter or digit follows it
+# (u@host.ab.test123 is not an address, u@host.test before --> is). That trailing punctuation
+# is removed before the example check.
+EMAIL="[A-Za-z0-9.!#\$%&'*+/=?^_\`{|}~-]+@([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}([.-]*([^A-Za-z0-9.-]|\$))"
+EXAMPLE_EMAIL='@([A-Za-z0-9-]+\.)*example\.(com|org|net)$'
 
 found=0
 report() { # label pattern
@@ -51,8 +59,12 @@ if [ -n "$uuids" ]; then
   found=1
 fi
 
-# each address on a line is checked on its own, so an example address cannot hide a real one
-emails="$(git grep -n -I -o -E "$EMAIL" -- . ':(exclude)scripts/check-privacy.sh' 2>/dev/null | grep -vE "$EXAMPLE_EMAIL")"
+# each address on a line is checked on its own, so an example address cannot hide a real one;
+# the example pattern is anchored at the end of each `path:line:address` output line, so an
+# example domain in a file's path cannot hide a real address inside that file. LC_ALL=C reads
+# bytes, so a byte that is not valid UTF-8 after an address cannot hide it
+emails="$(LC_ALL=C git grep --no-color -n -I -o -E "$EMAIL" -- . ':(exclude)scripts/check-privacy.sh' 2>/dev/null \
+  | LC_ALL=C sed -E 's/[^A-Za-z]+$//' | LC_ALL=C grep -viE "$EXAMPLE_EMAIL")"
 if [ -n "$emails" ]; then
   printf 'email address:\n%s\n\n' "$emails"
   found=1
