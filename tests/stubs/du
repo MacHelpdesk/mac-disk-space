@@ -1,10 +1,18 @@
 #!/bin/bash
-# stub du for tests: "du -sxk PATH". A path containing "slow" sleeps past any limit;
-# otherwise the size in KiB comes from the file PATH/.size (default 1).
-p="${@: -1}"
-# exec, so that the stub itself is the process a time limit stops
-case "$p" in *slow*) exec sleep "${STUB_SLEEP:-30}" ;; esac
-# a path containing "denied" reports a partial total and fails, like du on a folder it cannot read
-case "$p" in *denied*) printf '%s\t%s\n' 1953126 "$p"; echo "du: $p/x: Permission denied" >&2; exit 1 ;; esac
-kb=1; [ -r "$p/.size" ] && kb="$(cat "$p/.size")"
-printf '%s\t%s\n' "$kb" "$p"
+# stub du for tests: "du -sxk PATH", or "du -sxkc PATH..." which also prints a total. A path
+# containing "slow" sleeps past any limit; otherwise the size in KiB comes from the file
+# PATH/.size (default 1). STUB_DU_LOG names a file that gets one line per call.
+[ -n "${STUB_DU_LOG:-}" ] && echo "$1 $(($# - 1))" >> "$STUB_DU_LOG"
+flags="$1"; shift
+total=0; rc=0
+for p in "$@"; do
+  # exec, so that the stub itself is the process a time limit stops
+  case "$p" in *slow*) exec sleep "${STUB_SLEEP:-30}" ;; esac
+  kb=1; [ -r "$p/.size" ] && kb="$(cat "$p/.size")"
+  # a path containing "denied" reports a partial total and fails, like du on a folder it cannot read
+  case "$p" in *denied*) kb=1953126; rc=1; echo "du: $p/x: Permission denied" >&2 ;; esac
+  printf '%s\t%s\n' "$kb" "$p"
+  total=$((total + kb))
+done
+case "$flags" in *c*) printf '%s\ttotal\n' "$total" ;; esac
+exit $rc

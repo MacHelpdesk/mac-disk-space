@@ -3,15 +3,22 @@
 # result up in a knowledge base of known problems.
 #
 #   disk-space.sh probe              print what can be measured, one signal=value per line
-#   disk-space.sh sizes [MIN_GB]     size of each candidate location in whole GB, tab
+#   disk-space.sh sizes [MIN_GB [PATTERN]]
+#                                    size of each candidate location in whole GB, tab
 #                                    separated: size (or not-measured), kind, path,
 #                                    command, reason, origin, online-only GB (cloud-sync
-#                                    rows only), printed as measured in candidate-list
-#                                    order. Each location gets at most 60 s, the run
-#                                    at most 300 s; a path holding a shell metacharacter
-#                                    or a control character is printed with printf %q and
-#                                    its kind prefixed with unsafe_. Exit 2: a candidate
-#                                    list could not be read, so locations are missing
+#                                    rows only), number of matches (merged rows only),
+#                                    printed as measured: the lines without a * in list
+#                                    order, then the lines with one. A * that matches
+#                                    several locations is one merged row: their total, the
+#                                    pattern as the path, no command. Each row gets at most
+#                                    60 s, the run at most 300 s; a path holding a shell
+#                                    metacharacter or a control character is printed with
+#                                    printf %q and its kind prefixed with unsafe_. Exit 2:
+#                                    a candidate list could not be read, so locations are
+#                                    missing. With PATTERN, a path as the list writes it:
+#                                    only that line, one row per location it matches. Exit
+#                                    3: no line has it. Exit 64: refused arguments
 #   disk-space.sh match [FILE]       known problems these signals fit (id, evidence status,
 #                                    origin, title; tab separated). Without a file it runs
 #                                    the probe. Exit 3: no match.
@@ -232,12 +239,37 @@ cloud_relation() {
   echo none
 }
 
+# clear_by_parent PATH: PATH needs no check of its own, because the folder it is in was
+# found to be neither in a cloud-synced folder nor above one. A pattern can match hundreds
+# of folders of one parent, and each check takes several processes. Closed list of what is
+# always checked: a symlink, a folder that cannot be entered, anything that is neither a
+# folder nor a file, a last part that is empty, . or .., and everything under
+# /System/Volumes, where a folder is a second name of one elsewhere.
+LAST_PARENT=""
+LAST_CLEAR=""
+clear_by_parent() {
+  local parent="${1%/*}"
+  case "${1##*/}" in ''|.|..) return 1 ;; esac
+  [ -n "$parent" ] && [ ! -L "$1" ] || return 1
+  if [ -d "$1" ]; then [ -x "$1" ] || return 1; else [ -f "$1" ] || return 1; fi
+  if [ "$parent" != "$LAST_PARENT" ]; then LAST_PARENT="$parent"; LAST_CLEAR=""; return 1; fi
+  if [ -z "$LAST_CLEAR" ]; then
+    LAST_CLEAR=no
+    case "$(lower "$(physical "$parent")")/" in
+      /|/system/volumes/*) ;;
+      *) [ "$(cloud_relation "$parent")" = none ] && LAST_CLEAR=yes ;;
+    esac
+  fi
+  [ "$LAST_CLEAR" = yes ]
+}
+
 # guard KIND PATH COMMAND: set GUARD_KIND and GUARD_COMMAND to what may be handed out for
 # PATH. Whatever a list says, a cloud-synced folder is cloud-sync, and a folder that holds
 # one or whose target is unknown is the user's own decision; neither has a command.
 guard() {
   GUARD_KIND="$1"; GUARD_COMMAND="$3"
   case "$1" in cache|download|build) ;; *) return 0 ;; esac
+  clear_by_parent "$2" && return 0
   case "$(cloud_relation "$2")" in
     none) return 0 ;;
     inside) GUARD_KIND=cloud-sync ;;
@@ -537,54 +569,101 @@ run_limited() {
 # One find process prints the byte size of each, so stopping it stops the scan.
 DATALESS_CMD="find -x"
 
-# emit_row SIZE KIND PATH COMMAND REASON ORIGIN ONLINE_ONLY
+# emit_row SIZE KIND PATH COMMAND REASON ORIGIN ONLINE_ONLY MATCHES
+# MATCHES is set for a merged row only. Its PATH is a pattern of the list, whose * is not
+# part of a name, so * alone does not make it unsafe.
 emit_row() {
-  local kind="$2" path="$3"
-  is_unsafe "$path" && { kind="unsafe_$kind"; path="$(printf '%q' "$path")"; }
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$kind" "$path" "$4" "$5" "$6" "$7"
+  local kind="$2" path="$3" name="$3"
+  [ -n "$8" ] && name="${name//\*/}"
+  is_unsafe "$name" && { kind="unsafe_$kind"; path="$(printf '%q' "$path")"; }
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$kind" "$path" "$4" "$5" "$6" "$7" "$8"
 }
 
+# time_left SPENT: set LEFT to the seconds one row that already used SPENT may still take,
+# within its own limit and the limit of the run
+time_left() {
+  LEFT=$((LOCATION_LIMIT - $1))
+  [ "$LEFT" -gt $((RUN_LIMIT - (SECONDS - SIZES_STARTED))) ] && LEFT=$((RUN_LIMIT - (SECONDS - SIZES_STARTED)))
+  return 0
+}
+
+# size_row LABEL MATCHES PATH...: measure the PATHs of the line split_line read last as one
+# row and print it, unless it is smaller than SIZES_MIN. With MATCHES the row is a merged
+# one: no command, because a command belongs to one folder, not to a pattern.
+SIZES_N=0
+size_row() {
+  local label="$1" matches="$2" kind="$L_KIND" command="$L_COMMAND" p kb gb online="" t0=$SECONDS flags=-sxk
+  local du="${DISK_SPACE_DU:-du}" scan
+  shift 2
+  for p in "$@"; do
+    guard "$L_KIND" "$p" "$L_COMMAND"
+    [ "$GUARD_KIND" = "$L_KIND" ] || { kind="$GUARD_KIND"; command="$GUARD_COMMAND"; break; }
+  done
+  # -c: a last line with the total, whatever the names of the folders hold
+  [ -n "$matches" ] && { command=""; flags=-sxkc; }
+  SIZES_N=$((SIZES_N + 1))
+  # one budget per row, shared by du and the online-only scan
+  time_left 0
+  kb=""
+  if [ "$LEFT" -gt 0 ] && run_limited "$LEFT" "$TMPD/du.$SIZES_N" "$du" "$flags" "$@" 2>/dev/null; then
+    kb="$(tail -1 "$TMPD/du.$SIZES_N" | cut -f1)"
+  fi
+  case "$kb" in ''|*[!0-9]*) emit_row not-measured "$kind" "$label" "$command" "$L_REASON" "$L_ORIGIN" "" "$matches"; return ;; esac
+  gb=$(( kb * 1024 / GB ))
+  [ "$gb" -ge "$SIZES_MIN" ] || return 0
+  if [ "$kind" = cloud-sync ]; then
+    online=not-measured
+    if [ -n "${DISK_SPACE_DATALESS:-}" ]; then scan=("$DISK_SPACE_DATALESS" "$@")
+    else scan=($DATALESS_CMD "$@" -type f -flags +dataless -exec stat -f %z {} +); fi
+    time_left $((SECONDS - t0))
+    if [ "$LEFT" -gt 0 ] && run_limited "$LEFT" "$TMPD/dl.$SIZES_N" "${scan[@]}" 2>/dev/null; then
+      online="$(awk -v g="$GB" '{ s += $1 } END { printf "%d\n", s / g }' "$TMPD/dl.$SIZES_N")"
+    fi
+  fi
+  emit_row "$gb" "$kind" "$label" "$command" "$L_REASON" "$L_ORIGIN" "$online" "$matches"
+}
+
+# matches: set MATCHES to the locations of the line split_line read last that exist
+matches() {
+  local p
+  MATCHES=()
+  expand "$L_PATH"
+  for p in "${EXPANDED[@]}"; do [ -e "$p" ] && MATCHES[${#MATCHES[@]}]="$p"; done
+  [ "${#MATCHES[@]}" -gt 0 ]
+}
+
+# sizes MIN_GB [PATTERN]
 sizes() {
-  local min="${1:-1}" started="$SECONDS" origin kind command reason p left
-  local kb gb online du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0 all
+  local only="${2:-}" lists=0 all line pass star p found=3
+  SIZES_MIN="$1"; SIZES_STARTED="$SECONDS"
   # A list that could not be read leaves locations out: measure the rest, then exit 2.
   # Kept in memory: a disk too full for a temporary file must not cut the list short.
   all="$(candidates)"; [ $? -ge 2 ] && lists=2
-  local line
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    split_line "$line"
-    origin="$L_ORIGIN"; reason="$L_REASON"
-    expand "$L_PATH"
-    for p in "${EXPANDED[@]}"; do
-      [ -e "$p" ] || continue
-      guard "$L_KIND" "$p" "$L_COMMAND"
-      kind="$GUARD_KIND"; command="$GUARD_COMMAND"
-      n=$((n + 1)); online=""; t0=$SECONDS
-      # one budget per location, shared by du and the online-only scan
-      left=$((RUN_LIMIT - (SECONDS - started)))
-      [ "$left" -gt "$LOCATION_LIMIT" ] && left="$LOCATION_LIMIT"
-      if [ "$left" -le 0 ] || ! run_limited "$left" "$TMPD/du.$n" "$du" -sxk "$p" 2>/dev/null; then
-        emit_row not-measured "$kind" "$p" "$command" "$reason" "$origin" ""
-        continue
-      fi
-      kb="$(tail -1 "$TMPD/du.$n" | cut -f1)"
-      case "$kb" in ''|*[!0-9]*) emit_row not-measured "$kind" "$p" "$command" "$reason" "$origin" ""; continue ;; esac
-      gb=$(( kb * 1024 / GB ))
-      [ "$gb" -ge "$min" ] || continue
-      if [ "$kind" = cloud-sync ]; then
-        left=$((LOCATION_LIMIT - (SECONDS - t0)))
-        [ "$left" -gt $((RUN_LIMIT - (SECONDS - started))) ] && left=$((RUN_LIMIT - (SECONDS - started)))
-        if [ "$left" -gt 0 ] && { if [ -n "$dl" ]; then run_limited "$left" "$TMPD/dl.$n" "$dl" "$p" 2>/dev/null
-             else run_limited "$left" "$TMPD/dl.$n" $DATALESS_CMD "$p" -type f -flags +dataless -exec stat -f %z {} + 2>/dev/null; fi; }; then
-          online="$(awk -v g="$GB" '{ s += $1 } END { printf "%d\n", s / g }' "$TMPD/dl.$n")"
-        else
-          online="not-measured"
-        fi
-      fi
-      emit_row "$gb" "$kind" "$p" "$command" "$reason" "$origin" "$online"
-    done
-  done < <(printf '%s\n' "$all")
+  if [ -n "$only" ]; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      split_line "$line"
+      [ "$L_PATTERN" = "$only" ] || continue
+      found=0
+      matches || continue
+      for p in "${MATCHES[@]}"; do size_row "$p" "" "$p"; done
+    done < <(printf '%s\n' "$all")
+    [ "$lists" -eq 0 ] || return "$lists"
+    return "$found"
+  fi
+  # the lines with a * last: one that matches hundreds of folders must not use up the
+  # time of the run before the other locations are measured
+  for pass in plain star; do
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      split_line "$line"
+      case "$L_PATH" in *'*'*) star=star ;; *) star=plain ;; esac
+      [ "$star" = "$pass" ] || continue
+      matches || continue
+      if [ "${#MATCHES[@]}" -eq 1 ]; then size_row "${MATCHES[0]}" "" "${MATCHES[0]}"
+      else size_row "$L_PATTERN" "${#MATCHES[@]}" "${MATCHES[@]}"; fi
+    done < <(printf '%s\n' "$all")
+  done
   return $lists
 }
 
@@ -695,9 +774,17 @@ usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 case "${1:-}" in candidates|acts-on) ;; *) tmpdir ;; esac
 case "${1:-}" in
   probe) probe ;;
-  # Rows are printed as each location is measured, in the order of the candidate list,
-  # so that a run stopped part-way still has the rows it measured. The skill sorts them.
-  sizes) sizes "${2:-1}" ;;
+  # Rows are printed as each one is measured, so that a run stopped part-way still has the
+  # rows it measured. The skill sorts them.
+  sizes)
+    # Refused rather than guessed: an empty PATTERN would measure everything, and one split
+    # at a space would be another line.
+    if [ "$#" -gt 3 ]; then echo "sizes takes MIN_GB and one PATTERN; quote a pattern" >&2; exit 64; fi
+    if [ "$#" -ge 2 ]; then
+      case "$2" in ''|*[!0-9]*) echo "sizes: MIN_GB is a whole number" >&2; exit 64 ;; esac
+    fi
+    if [ "$#" -eq 3 ] && [ -z "$3" ]; then echo "sizes: PATTERN is empty" >&2; exit 64; fi
+    sizes "${2:-1}" "${3:-}"; exit $? ;;
   match)
     tmpdir
     if [ -n "${2:-}" ]; then cp "$2" "$TMPD/signals"; else probe > "$TMPD/signals"; fi

@@ -75,6 +75,15 @@ ao="$(awk 'index($0, "#### 指令會動到哪裡") == 1 { on = 1; next } on && /
 grep -F '| `cloud` |' "$S" | grep -qF '不執行這個指令' && ok || bad "the cloud status does not say to run nothing"
 section '## 行為界線' | grep -n '' | awk -F: '/tmutil deletelocalsnapshots \/$/ { a = $1 } /sudo tmutil/ { b = $1 } END { exit !(a && b && a < b) }' && ok || bad "snapshots are not deleted without sudo first"
 
+# spec-example: disk-space-skill / what the detail of a merged row leads to
+mg="$(awk 'index($0, "### 合併的列") == 1 { on = 1; next } on && /^##/ { exit } on' "$S")"
+got="$(printf '%s\n' "$mg" | awk '/^\| / && !/^\| *-/' | sed 1d | awk -F'|' '{ gsub(/^ +| +$/, "", $2); gsub(/^ +| +$/, "", $3); print $2 "|" $3 }' | tr '\n' ',')"
+[ "$got" = '0|有,0|沒有,2|任何內容,3|沒有,其他|任何內容,' ] && ok || bad "merged-row table is: $got"
+printf '%s\n' "$mg" | grep -qxF "disk-space.sh sizes 1 '<萬用字元>'" && ok || bad "the detail command is missing"
+printf '%s\n' "$mg" | grep -qF '這種列不進 Step 3' && ok || bad "a merged row may enter Step 3"
+# unsafe rows are decided before merged ones, so an unsafe pattern is never put in a command
+section '## Step 2' | grep -n '^  - ' | awk -F: '/`unsafe_` 開頭/ { a = $1 } /資料夾數有數字/ { b = $1 } END { exit !(a && b && a < b) }' && ok || bad "the unsafe rule does not come before the merged rule"
+
 # spec-example: disk-space-skill / rows of the table of things asked first
 [ "$(table_rows "### 先問")" = 3 ] && ok || bad "table of things asked first does not have 3 rows"
 row_cell2 "### 先問" 1 | grep -qF '`disk-space.sh candidates <路徑>`' && ok || bad "asked-first row 1 does not take the command from disk-space.sh candidates"

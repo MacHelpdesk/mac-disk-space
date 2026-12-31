@@ -58,6 +58,7 @@ printf '%s\n' "$out" | grep -q "$H/missing" && bad "a missing location was print
 
 # Unsafe paths are escaped (raw path measured, escaped on output)
 # spec-example: disk-space-probe / escaped and plain paths
+whole="$out"; out="$(/bin/bash "$TOOL" sizes 0 "$TMPD/shared/* Library")"
 [ "$(row "$TMPD/shared/Alpha Library" | cut -f2)" = download ] && ok || bad "Alpha Library: $(row "$TMPD/shared/Alpha Library")"
 n="$(printf '%s\n' "$out" | awk -F'\t' '$2 ~ /^unsafe_/' | wc -l | tr -d ' ')"
 [ "$n" -eq 1 ] && ok || bad "want one unsafe row, got $n"
@@ -146,7 +147,7 @@ ps -ax -o command= | grep -qxF "sleep $STUB_SLEEP" && bad "INT left the du runni
 TABDIR="$H/tab$(printf '\t')dir"; mkdir -p "$TABDIR"; echo $((3 * GiB_KB)) > "$TABDIR/.size"
 printf '~/tab*\tcache\t\ttab test\n' > "$TMPD/c_tab.tsv"
 out="$(DISK_SPACE_CANDIDATES="$TMPD/c_tab.tsv" /bin/bash "$TOOL" sizes 0 2>/dev/null)"
-[ "$(printf '%s\n' "$out" | awk -F'\t' 'NF == 7 && $2 == "unsafe_cache"' | wc -l | tr -d ' ')" = 1 ] && ok || bad "a tab in a path did not give one 7-field unsafe row: $out"
+[ "$(printf '%s\n' "$out" | awk -F'\t' 'NF == 8 && $2 == "unsafe_cache"' | wc -l | tr -d ' ')" = 1 ] && ok || bad "a tab in a path did not give one 8-field unsafe row: $out"
 
 # spec-example: disk-space-probe / a candidate list that cannot be read
 printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n' > "$TMPD/only-local.tsv"
@@ -161,6 +162,84 @@ mkdir "$TMPD/full" "$TMPD/mk"; printf '#!/bin/bash\necho %s\n' "$TMPD/full" > "$
 out="$(PATH="$TMPD/mk:$PATH" DISK_SPACE_CANDIDATES="$TMPD/only-local.tsv" /bin/bash "$TOOL" sizes 5 2>/dev/null)"; rc=$?
 [ -d "$TMPD/full" ] && chmod u+w "$TMPD/full"
 [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | cut -f1,3)" = "not-measured${T}$H/.cache/uv" ] && ok || bad "sizes that cannot write temporary files printed '$out' (exit $rc), want the location as not-measured and 0"
+
+# A wildcard is one row
+# spec-example: disk-space-probe / rows of a wildcard
+L="$TMPD/libs"; mkdir -p "$L/A Library" "$L/B Library" "$L/\$(x) Library" "$L/one-Solo"
+echo $((3 * GiB_KB)) > "$L/A Library/.size"; echo $((4 * GiB_KB)) > "$L/B Library/.size"
+echo $((5 * GiB_KB)) > "$L/\$(x) Library/.size"; echo $((6 * GiB_KB)) > "$L/one-Solo/.size"
+cat > "$TMPD/c_wild.tsv" <<TSV
+$L/* Library${T}download${T}tool clean${T}libraries
+$L/*-Solo${T}download${T}tool clean${T}one match
+$L/* Nothing${T}download${T}${T}no match
+~/.cache/uv${T}cache${T}uv cache prune${T}uv cache
+TSV
+export DISK_SPACE_CANDIDATES="$TMPD/c_wild.tsv"
+out="$(STUB_DU_LOG="$TMPD/du.log" /bin/bash "$TOOL" sizes 0)"
+[ "$(printf '%s\n' "$out" | grep -c .)" -eq 3 ] && ok || bad "want 3 rows for three lists of locations, got: $out"
+[ "$(row "$L/* Library")" = "12${T}download${T}$L/* Library${T}${T}libraries${T}override${T}${T}3" ] && ok || bad "merged row: $(row "$L/* Library")"
+[ "$(grep -c . "$TMPD/du.log")" -eq 3 ] && grep -qx -- '-sxkc 3' "$TMPD/du.log" && ok || bad "a wildcard was not measured with one du: $(cat "$TMPD/du.log")"
+printf '%s\n' "$out" | grep -q 'A Library' && bad "a merged row names one of its folders" || ok
+# one match is an ordinary row: the folder itself, with its command
+[ "$(row "$L/one-Solo")" = "6${T}download${T}$L/one-Solo${T}tool clean${T}one match${T}override${T}${T}" ] && ok || bad "single match: $(row "$L/one-Solo")"
+# wildcards are measured last, whatever the order of the list
+[ "$(printf '%s\n' "$out" | cut -f3 | tr '\n' '|')" = "$H/.cache/uv|$L/* Library|$L/one-Solo|" ] && ok || bad "order: $(printf '%s\n' "$out" | cut -f3)"
+[ "$(printf '%s\n' "$out" | awk -F'\t' 'NF != 8' | grep -c .)" -eq 0 ] && ok || bad "a row does not have 8 fields: $out"
+# MIN_GB is compared with the total of the wildcard, not with each folder
+[ -n "$(/bin/bash "$TOOL" sizes 10 | cut -f3 | grep -F '* Library')" ] && ok || bad "the 12 GB wildcard was dropped at MIN_GB 10"
+[ -z "$(/bin/bash "$TOOL" sizes 13 | cut -f3 | grep -F '* Library')" ] && ok || bad "the 12 GB wildcard was kept at MIN_GB 13"
+
+# the detail of one wildcard: one row per folder, with the command, and nothing else
+out="$(/bin/bash "$TOOL" sizes 0 "$L/* Library")"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | grep -c .)" -eq 3 ] && ok || bad "detail printed (exit $rc): $out"
+[ "$(row "$L/A Library")" = "3${T}download${T}$L/A Library${T}tool clean${T}libraries${T}override${T}${T}" ] && ok || bad "detail row: $(row "$L/A Library")"
+[ "$(/bin/bash "$TOOL" sizes 4 "$L/* Library" | grep -c .)" -eq 2 ] && ok || bad "detail ignores MIN_GB"
+/bin/bash "$TOOL" sizes 0 "$L/A Library" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 3 ] && ok || bad "a folder that is not a line of the list exits $rc, want 3"
+out="$(/bin/bash "$TOOL" sizes 0 "$L/* Nothing")"; rc=$?
+[ "$rc" -eq 0 ] && [ -z "$out" ] && ok || bad "a listed wildcard without a match: '$out' (exit $rc), want nothing and 0"
+for a in 'x' '5 ""' '5 a b' '""' '-1'; do
+  eval "/bin/bash \"\$TOOL\" sizes $a" >/dev/null 2>&1; rc=$?
+  [ "$rc" -eq 64 ] && ok || bad "sizes $a exits $rc, want 64"
+done
+DISK_SPACE_LOCAL_CANDIDATES="$TMPD" /bin/bash "$TOOL" sizes 0 "$L/A Library" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 2 ] && ok || bad "a lookup with an unreadable list exits $rc, want 2"
+
+# one folder that cannot be read, or takes too long, leaves the whole row without a number
+mkdir -p "$L/denied Library"
+[ "$(/bin/bash "$TOOL" sizes 0 2>/dev/null | awk -F'\t' '$8 == 4 { print $1 }')" = not-measured ] && ok || bad "a partial total was printed for a wildcard"
+rmdir "$L/denied Library"; mkdir -p "$L/slow Library"
+out="$(/bin/bash "$TOOL" sizes 0 2>/dev/null)"
+[ "$(row "$L/* Library" | cut -f1)" = not-measured ] && [ "$(row "$H/.cache/uv" | cut -f1)" = 24 ] && [ "$(row "$L/one-Solo" | cut -f1)" = 6 ] && ok || bad "a slow wildcard: $out"
+rmdir "$L/slow Library"
+
+# the cloud check is not repeated for every folder of one parent, and is not skipped for
+# one it cannot be skipped for: a link (below) or a folder that cannot be entered
+mkdir -p "$TMPD/bulk" "$TMPD/trbin"; for i in $(seq 1 40); do mkdir "$TMPD/bulk/b$i"; done
+printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/tr "$@"\n' "$TMPD/tr.log" > "$TMPD/trbin/tr"; chmod u+x "$TMPD/trbin/tr"
+printf '%s/bulk/b*\tcache\t\tbulk\n' "$TMPD" > "$TMPD/c_bulk.tsv"
+out="$(PATH="$TMPD/trbin:$PATH" DISK_SPACE_CANDIDATES="$TMPD/c_bulk.tsv" /bin/bash "$TOOL" sizes 0)"
+[ "$(printf '%s\n' "$out" | cut -f2,8)" = "cache${T}40" ] && [ "$(grep -c . "$TMPD/tr.log")" -lt 40 ] && ok || bad "40 folders of one parent took $(grep -c . "$TMPD/tr.log") name lookups: $out"
+chmod u-x "$TMPD/bulk/b9"
+[ "$(DISK_SPACE_CANDIDATES="$TMPD/c_bulk.tsv" /bin/bash "$TOOL" sizes 0 | cut -f2)" = personal ] && ok || bad "a folder that cannot be entered was passed as a cache"
+chmod u+x "$TMPD/bulk/b9"
+
+# the wildcard itself does not make a row unsafe; another metacharacter in the pattern does
+mkdir -p "$TMPD/a;b/1x" "$TMPD/a;b/2x"
+printf '%s/a;b/*x\tcache\t\todd\n' "$TMPD" > "$TMPD/c_odd.tsv"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/c_odd.tsv" /bin/bash "$TOOL" sizes 0)"
+[ "$(printf '%s\n' "$out" | cut -f2,8)" = "unsafe_cache${T}2" ] && ! printf '%s\n' "$out" | grep -qF 'a;b' && ok || bad "a pattern with a metacharacter: $out"
+
+# several folders of one cloud service: one row, with the online-only share of all of them
+C="$H/Library/CloudStorage"; mkdir -p "$C/Dropbox-A" "$C/Dropbox-B"
+echo $((10 * GiB_KB)) > "$C/Dropbox-A/.size"; echo $((5 * GiB_KB)) > "$C/Dropbox-B/.size"
+echo 30000000000 > "$C/Dropbox-A/.dataless"; echo 20000000000 > "$C/Dropbox-B/.dataless"
+printf '~/Library/CloudStorage/Dropbox*\tcloud-sync\t\tsynced\n' > "$TMPD/c_two.tsv"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/c_two.tsv" /bin/bash "$TOOL" sizes 0)"
+[ "$out" = "15${T}cloud-sync${T}~/Library/CloudStorage/Dropbox*${T}${T}synced${T}override${T}50${T}2" ] && ok || bad "two cloud folders: $out"
+# a wildcard with one cloud-synced match is not offered as a cache
+ln -s "$C/Dropbox-A" "$L/Z Library"
+[ "$(/bin/bash "$TOOL" sizes 0 | awk -F'\t' '$8 == 4 { print $2 "|" $4 }')" = "cloud-sync|" ] && ok || bad "a wildcard that reaches a cloud folder: $(/bin/bash "$TOOL" sizes 0)"
 
 echo "test_sizes: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

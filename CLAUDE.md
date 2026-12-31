@@ -35,7 +35,7 @@ MacHelpdesk 系列的磁碟空間工具。整個系列共用的規則（公開 r
 
 ## 狀態
 
-0.4.0。需求與決定在 MacHelpdesk/mac-helpdesk#9 與 MacHelpdesk/mac-disk-space#3、#17、#19，主規格在 `docs/spectra/specs/`。每週背景量測與通知（#9 的決定 6–8）是之後另一個 change，會重用 `disk-space.sh probe`。
+0.5.0。需求與決定在 MacHelpdesk/mac-helpdesk#9 與 MacHelpdesk/mac-disk-space#1、#3、#17、#19，主規格在 `docs/spectra/specs/`。每週背景量測與通知（#9 的決定 6–8）是之後另一個 change，會重用 `disk-space.sh probe`。
 
 ## 這個工具特有的
 
@@ -45,6 +45,7 @@ MacHelpdesk 系列的磁碟空間工具。整個系列共用的規則（公開 r
 - **列程序時不印完整指令列**：有些程式把憑證放在參數裡。
 - **量測由 `disk-space-measure` agent 做，清理留在主對話。** agent 的指令清單（`plugin/agents/disk-space-measure.md`）與 skill 退路列的子命令必須相同，`tests/test_agent.sh` 會比對；改一邊就要改另一邊。agent 的工具只有 Bash 與 Read，不要加會寫檔的工具。
 - **清理一列之前，主對話用 `disk-space.sh candidates <路徑>` 重新取那一列的種類、指令與來源**，不用 agent 表上抄的（MacHelpdesk/mac-disk-space#3）。再用 `acts-on` 問工具指令會動到哪裡（#17）；清單新增有指令的列時，把那個工具的查詢指令加進 `query_for`，`tests/test_targets.sh` 會檢查。
+- **一個萬用字元一列。** 符合好幾個資料夾的 `*` 合成一列（合計、第八欄是資料夾數、沒有指令），排在最後量；要處理裡面的東西，先用 `sizes 1 '<萬用字元>'` 列出每一個資料夾（#1）。改 `sizes` 的欄位時，agent 的表頭與 skill 的欄位說明要一起改。
 - **`online-only` 是唯一會改動東西的子命令**，只接受 iCloud 雲碟與 Dropbox（spike 1.2 驗證過的兩個）。要加別的服務，先在實機驗證並記錄，再擴充 `online_only_roots`。
 - 系統輸入都有 `DISK_SPACE_*` 覆寫，測試用 `tests/fixtures/` 與 `tests/stubs/`，不碰真的磁碟、快照與雲端。
 - macOS 沒有 `timeout`，時間上限用 `run_limited` 輪詢；背景工作被結束時 bash 會印提示，只在那兩個呼叫上擋 stderr，不要整段擋（會吞掉候選清單的錯誤回報）。
