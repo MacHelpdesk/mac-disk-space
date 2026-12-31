@@ -241,23 +241,30 @@ cloud_relation() {
 
 # clear_by_parent PATH: PATH needs no check of its own, because the folder it is in was
 # found to be neither in a cloud-synced folder nor above one. A pattern can match hundreds
-# of folders of one parent, and each check takes several processes. Closed list of what is
-# always checked: a symlink, a folder that cannot be entered, anything that is neither a
-# folder nor a file, a last part that is empty, . or .., and everything under
-# /System/Volumes, where a folder is a second name of one elsewhere.
+# of folders of one parent, and each check takes several processes. A wrong yes hands out a
+# command for a cloud-synced folder, so this says yes only when all of these hold, and
+# everything else is checked itself. The list is closed:
+# - PATH is a file or a folder that can be entered, not a symlink, and its last part is a
+#   name, not . or ..
+# - its parent was the parent of the path before it, too
+# - the real place of the parent is in the home folder or in /Users, so it is not a second
+#   name of a system folder (/System/Volumes/Data, /.nofollow), and that place read back
+#   is the same folder, so its name was not cut ($(...) drops a newline at the end)
+# - cloud_relation of the parent is none
 LAST_PARENT=""
 LAST_CLEAR=""
 clear_by_parent() {
-  local parent="${1%/*}"
+  local parent="${1%/*}" real
   case "${1##*/}" in ''|.|..) return 1 ;; esac
   [ -n "$parent" ] && [ ! -L "$1" ] || return 1
   if [ -d "$1" ]; then [ -x "$1" ] || return 1; else [ -f "$1" ] || return 1; fi
   if [ "$parent" != "$LAST_PARENT" ]; then LAST_PARENT="$parent"; LAST_CLEAR=""; return 1; fi
   if [ -z "$LAST_CLEAR" ]; then
     LAST_CLEAR=no
-    case "$(lower "$(physical "$parent")")/" in
-      /|/system/volumes/*) ;;
-      *) [ "$(cloud_relation "$parent")" = none ] && LAST_CLEAR=yes ;;
+    real="$(physical "$parent")"
+    case "$real/" in
+      "$(physical "$HOME")/"*|/Users/*)
+        [ "$real" -ef "$parent" ] && [ "$(cloud_relation "$parent")" = none ] && LAST_CLEAR=yes ;;
     esac
   fi
   [ "$LAST_CLEAR" = yes ]
@@ -592,20 +599,20 @@ time_left() {
 # one: no command, because a command belongs to one folder, not to a pattern.
 SIZES_N=0
 size_row() {
-  local label="$1" matches="$2" kind="$L_KIND" command="$L_COMMAND" p kb gb online="" t0=$SECONDS flags=-sxk
+  local label="$1" matches="$2" kind="$L_KIND" command="$L_COMMAND" p kb gb online="" t0=$SECONDS
   local du="${DISK_SPACE_DU:-du}" scan
   shift 2
   for p in "$@"; do
     guard "$L_KIND" "$p" "$L_COMMAND"
     [ "$GUARD_KIND" = "$L_KIND" ] || { kind="$GUARD_KIND"; command="$GUARD_COMMAND"; break; }
   done
-  # -c: a last line with the total, whatever the names of the folders hold
-  [ -n "$matches" ] && { command=""; flags=-sxkc; }
+  [ -n "$matches" ] && command=""
   SIZES_N=$((SIZES_N + 1))
-  # one budget per row, shared by du and the online-only scan
+  # one budget per row, shared by du and the online-only scan. -c: a last line with the
+  # total, whatever the names of the folders hold
   time_left 0
   kb=""
-  if [ "$LEFT" -gt 0 ] && run_limited "$LEFT" "$TMPD/du.$SIZES_N" "$du" "$flags" "$@" 2>/dev/null; then
+  if [ "$LEFT" -gt 0 ] && run_limited "$LEFT" "$TMPD/du.$SIZES_N" "$du" -sxkc "$@" 2>/dev/null; then
     kb="$(tail -1 "$TMPD/du.$SIZES_N" | cut -f1)"
   fi
   case "$kb" in ''|*[!0-9]*) emit_row not-measured "$kind" "$label" "$command" "$L_REASON" "$L_ORIGIN" "" "$matches"; return ;; esac

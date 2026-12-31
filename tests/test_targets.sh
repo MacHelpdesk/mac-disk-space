@@ -172,5 +172,36 @@ while IFS= read -r c; do
 done < <(awk -F'\t' '!/^#/ && $3 != "" { print $3 }' plugin/data/candidates.tsv)
 grep -F 'brew cleanup' plugin/data/candidates.tsv | grep -q '不在這個資料夾' && ok || bad "the Homebrew reason does not say it reaches outside the folder"
 
+# several locations of one parent: the check of the parent may stand for a sibling only when
+# that sibling cannot be cloud-synced. The first path of a parent is always checked itself,
+# so each case lists a harmless or an equal sibling first.
+SH="$TMPD/sib"; NL=$'\n'
+mkdir -p "$SH/Library/CloudStorage/Dropbox/a" "$SH/Library/CloudStorage/Dropbox/b" "$SH/Library/A" "$SH/plain/a" "$SH/plain/b" "$SH/plain/c"
+mkdir -p "$SH/ext/P$NL/Archive" "$SH/ext/P$NL/Dropbox" "$SH/ext/P$NL/Zeta"
+ln -s "$SH/ext/P$NL/Dropbox" "$SH/Dropbox"; ln -s "$SH/ext/P$NL" "$SH/ext/L"
+# sib LINE_PATH...: what candidates hands out for a list of these cache paths, one kind|command each
+sib() {
+  : > "$TMPD/sib.tsv"; local p
+  for p in "$@"; do printf '%s\tcache\tclean it\tr\n' "$p" >> "$TMPD/sib.tsv"; done
+  HOME="$SH" DISK_SPACE_CANDIDATES="$TMPD/sib.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/none" /bin/bash "$TOOL" candidates 2>/dev/null | awk -F'\t' '{ printf "%s|%s,", $3, $4 }'
+}
+want_sib() { local w="$1" g; shift; g="$(sib "$@")"; [ "$g" = "$w" ] && ok || bad "siblings $*: got '$g', want '$w'"; }
+want_sib 'cache|clean it,cache|clean it,cache|clean it,' '~/plain/a' '~/plain/b' '~/plain/c'
+want_sib 'cloud-sync|,cloud-sync|,' '~/Library/CloudStorage/Dropbox/a' '~/Library/CloudStorage/Dropbox/b'
+want_sib 'cache|clean it,cloud-sync|,' '~/Library/A' '~/Library/CloudStorage'
+ln -s "$SH/Library/CloudStorage/Dropbox" "$SH/plain/link"
+want_sib 'cache|clean it,cache|clean it,cloud-sync|,' '~/plain/a' '~/plain/b' '~/plain/link'
+want_sib 'cloud-sync|,' '~/plain/*'
+want_sib 'cache|clean it,personal|,' '~/plain/a' '~/plain/..'
+want_sib 'cache|clean it,personal|,' '~/plain/a' '~/plain/../'
+# a parent whose real name ends in a newline, which $(...) drops
+want_sib 'cloud-sync|,' '~/ext/L/*'
+want_sib 'cache|clean it,cloud-sync|,' '~/ext/L/Archive' '~/ext/L/Dropbox'
+want_sib 'cloud-sync|,cloud-sync|,' '~/ext/L/Dropbox' '~/ext/L/Dropbox'
+# a second name of the system folders that is not a symlink (macOS versions that have it)
+if [ -d /.nofollow/private ] && [ -d /.nofollow/Applications ]; then
+  case "$(cd -P "$SH" && pwd -P)" in /private/*) want_sib 'cache|clean it,personal|,' '/.nofollow/Applications' '/.nofollow/private' ;; esac
+fi
+
 echo "test_targets: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

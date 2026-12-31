@@ -215,14 +215,21 @@ rmdir "$L/slow Library"
 
 # the cloud check is not repeated for every folder of one parent, and is not skipped for
 # one it cannot be skipped for: a link (below) or a folder that cannot be entered
-mkdir -p "$TMPD/bulk" "$TMPD/trbin"; for i in $(seq 1 40); do mkdir "$TMPD/bulk/b$i"; done
+mkdir -p "$H/bulk" "$TMPD/trbin"; for i in $(seq 1 40); do mkdir "$H/bulk/b$i"; done
 printf '#!/bin/bash\necho x >> "%s"\nexec /usr/bin/tr "$@"\n' "$TMPD/tr.log" > "$TMPD/trbin/tr"; chmod u+x "$TMPD/trbin/tr"
-printf '%s/bulk/b*\tcache\t\tbulk\n' "$TMPD" > "$TMPD/c_bulk.tsv"
+printf '~/bulk/b*\tcache\t\tbulk\n' > "$TMPD/c_bulk.tsv"
 out="$(PATH="$TMPD/trbin:$PATH" DISK_SPACE_CANDIDATES="$TMPD/c_bulk.tsv" /bin/bash "$TOOL" sizes 0)"
 [ "$(printf '%s\n' "$out" | cut -f2,8)" = "cache${T}40" ] && [ "$(grep -c . "$TMPD/tr.log")" -lt 40 ] && ok || bad "40 folders of one parent took $(grep -c . "$TMPD/tr.log") name lookups: $out"
-chmod u-x "$TMPD/bulk/b9"
+chmod u-x "$H/bulk/b9"
 [ "$(DISK_SPACE_CANDIDATES="$TMPD/c_bulk.tsv" /bin/bash "$TOOL" sizes 0 | cut -f2)" = personal ] && ok || bad "a folder that cannot be entered was passed as a cache"
-chmod u+x "$TMPD/bulk/b9"
+chmod u+x "$H/bulk/b9"
+
+# a name holding a newline and digits is not read as a size, in either view
+mkdir -p "$H/nl/x${NL:=$'\n'}777777777" "$H/nl/y"
+printf '~/nl/*\tcache\t\tnewline\n' > "$TMPD/c_nl.tsv"
+for a in '' '~/nl/*'; do
+  [ "$(DISK_SPACE_CANDIDATES="$TMPD/c_nl.tsv" /bin/bash "$TOOL" sizes 0 ${a:+"$a"} | cut -f1 | sort -u)" = 0 ] && ok || bad "a newline in a name changed a size (${a:-merged})"
+done
 
 # the wildcard itself does not make a row unsafe; another metacharacter in the pattern does
 mkdir -p "$TMPD/a;b/1x" "$TMPD/a;b/2x"
