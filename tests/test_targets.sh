@@ -189,6 +189,8 @@ want_sib() { local w="$1" g; shift; g="$(sib "$@")"; [ "$g" = "$w" ] && ok || ba
 want_sib 'cache|clean it,cache|clean it,cache|clean it,' '~/plain/a' '~/plain/b' '~/plain/c'
 want_sib 'cloud-sync|,cloud-sync|,' '~/Library/CloudStorage/Dropbox/a' '~/Library/CloudStorage/Dropbox/b'
 want_sib 'cache|clean it,cloud-sync|,' '~/Library/A' '~/Library/CloudStorage'
+# what was found for one parent is not used for the next one
+want_sib 'cache|clean it,cache|clean it,cloud-sync|,cloud-sync|,' '~/plain/a' '~/plain/b' '~/Library/CloudStorage/Dropbox/a' '~/Library/CloudStorage/Dropbox/b'
 ln -s "$SH/Library/CloudStorage/Dropbox" "$SH/plain/link"
 want_sib 'cache|clean it,cache|clean it,cloud-sync|,' '~/plain/a' '~/plain/b' '~/plain/link'
 want_sib 'cloud-sync|,' '~/plain/*'

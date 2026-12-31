@@ -602,6 +602,9 @@ size_row() {
   local label="$1" matches="$2" kind="$L_KIND" command="$L_COMMAND" p kb gb online="" t0=$SECONDS
   local du="${DISK_SPACE_DU:-du}" scan
   shift 2
+  # measuring the row before may have taken a minute: what was found about a parent then may
+  # no longer hold
+  LAST_PARENT=""
   for p in "$@"; do
     guard "$L_KIND" "$p" "$L_COMMAND"
     [ "$GUARD_KIND" = "$L_KIND" ] || { kind="$GUARD_KIND"; command="$GUARD_COMMAND"; break; }

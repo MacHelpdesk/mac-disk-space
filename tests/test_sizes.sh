@@ -224,6 +224,13 @@ chmod u-x "$H/bulk/b9"
 [ "$(DISK_SPACE_CANDIDATES="$TMPD/c_bulk.tsv" /bin/bash "$TOOL" sizes 0 | cut -f2)" = personal ] && ok || bad "a folder that cannot be entered was passed as a cache"
 chmod u+x "$H/bulk/b9"
 
+# a parent that starts to lead to a cloud folder during the run is checked again
+mkdir -p "$H/swap/1" "$H/swap/2" "$H/swap/x" "$H/Library/CloudStorage/OneDrive-T/x"; ln -s "$H/swap" "$H/p"
+printf '#!/bin/bash\ncase "$2" in */p/2) ln -sfn "%s" "%s" ;; esac\nexec "%s" "$@"\n' "$H/Library/CloudStorage/OneDrive-T" "$H/p" "$DISK_SPACE_DU" > "$TMPD/du-swap"; chmod u+x "$TMPD/du-swap"
+printf '~/p/1\tcache\tC\tr\n~/p/2\tcache\tC\tr\n~/p/x\tcache\tC\tr\n' > "$TMPD/c_swap.tsv"
+[ "$(DISK_SPACE_CANDIDATES="$TMPD/c_swap.tsv" DISK_SPACE_DU="$TMPD/du-swap" /bin/bash "$TOOL" sizes 0 | cut -f2,4 | tail -1)" = "cloud-sync$T" ] && ok || bad "a parent swapped for a cloud folder during the run kept its old verdict"
+rm "$H/p"
+
 # a name holding a newline and digits is not read as a size, in either view
 mkdir -p "$H/nl/x${NL:=$'\n'}777777777" "$H/nl/y"
 printf '~/nl/*\tcache\t\tnewline\n' > "$TMPD/c_nl.tsv"
