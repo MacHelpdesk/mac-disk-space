@@ -90,7 +90,7 @@ printf '%s\n' "$ex" | grep -F 'sizes_rows=1 table_rows=1 not_measured=0 matched=
 
 # spec-example: disk-space-agent / columns of the agent's table
 cand_header="$(awk '/^### Candidates$/ { on = 1; next } on && /^### / { exit } on && /^\| #/ { print; exit }' "$A")"
-[ "$cand_header" = '| # | 位置 | 大小（GB） | 種類 | 是什麼、刪了會失去什麼 | 清理指令 | 來源 | 僅線上（GB） | 可釋放量 |' ] && ok || bad "Candidates header is '$cand_header'"
+[ "$cand_header" = '| # | 位置 | 大小（GB） | 種類 | 是什麼、刪了會失去什麼 | 清理指令 | 來源 | 僅線上（GB） | 資料夾數 | 可釋放量 |' ] && ok || bad "Candidates header is '$cand_header'"
 rule="$(awk '/^### Candidates$/ { on = 1; next } on && /^### / { exit } on' "$A" | grep '^- 「可釋放量」')"
 printf '%s\n' "$rule" | grep -qF '`cloud-sync` 的列寫「改成僅線上才拿得回本機那一份」' && printf '%s\n' "$rule" | grep -qF '其他列一律寫「無法估計（清了才知道）」' && ok || bad "freeable-amount rule is not the two closed texts: $rule"
 
