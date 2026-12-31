@@ -21,14 +21,25 @@
 #                                    additions; exit 1 on any malformed line or entry
 #   disk-space.sh candidates [PATH]  every valid candidate line, shipped and personal:
 #                                    origin, path, kind, command, reason (tab separated).
+#                                    Origin is shipped, local, or override when
+#                                    DISK_SPACE_CANDIDATES names another list. A line for
+#                                    a cloud-synced folder never carries a command.
 #                                    A malformed line is reported on stderr and skipped.
 #                                    With PATH, only the lines whose path expands (~ and *,
 #                                    as sizes expands them) to PATH. Exit 3: none, 64:
 #                                    PATH is empty or more than one argument was given,
-#                                    2: a list could not be read
+#                                    2: a list could not be read. A PATH holding a shell
+#                                    metacharacter has its kind prefixed with unsafe_
+#   disk-space.sh acts-on PATH       which folder each cleaning command of PATH would act
+#                                    on, asked from the tool itself: status, folder,
+#                                    command (tab separated). Status: same, elsewhere,
+#                                    cloud (a cloud-synced folder), unknown. Runs only the
+#                                    tool's own query, never the cleaning command. Exit 3:
+#                                    PATH has no command to run, 64 and 2 as candidates
 #   disk-space.sh online-only PATH   make the downloaded files under PATH online-only.
-#                                    PATH must be inside iCloud Drive or a Dropbox folder,
-#                                    the two services verified on macOS 27.3. Prints
+#                                    PATH must be a location on the candidate list, inside
+#                                    iCloud Drive or a Dropbox folder, the two services
+#                                    verified on macOS 27.3. Prints
 #                                    online_only_done, online_only_failed and
 #                                    online_only_skipped. Exit 64: refused, 2: a file failed
 #
@@ -42,6 +53,8 @@
 # ~/.config/mac-disk-space/problems.local.json; see README.md.
 
 set -u
+# cd must not look folders up anywhere but where the path says
+unset CDPATH
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KB="${DISK_SPACE_KB:-$HERE/../data/problems.json}"
@@ -133,32 +146,257 @@ check_candidates() {
   return 2
 }
 
+# is_unsafe PATH: it holds a shell metacharacter or a control character. Closed list.
+is_unsafe() {
+  case "$1" in
+    *[\$\`\;\|\&\<\>\\\"\'\!\*\?\[\]\(\)\{\}]*|*[[:cntrl:]]*) return 0 ;;
+  esac
+  return 1
+}
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# load_cloud_roots: the folders whose content syncs to a cloud service, in lower case (the
+# disk ignores case), each as written and with its symlinks resolved. An array, so that a
+# name holding a newline stays one entry. This list is closed: ~/Library/CloudStorage,
+# ~/Library/Mobile Documents, and the folders older clients made in the home folder,
+# whose names start with Dropbox, OneDrive or Google Drive in any letter case.
+CLOUD_ROOTS=()
+CLOUD_DIRS=()   # the ones that exist, as written, for comparing by identity
+load_cloud_roots() {
+  [ "${#CLOUD_ROOTS[@]}" -gt 0 ] && return 0
+  local d
+  CLOUD_ROOTS=("$(lower "$HOME/Library/CloudStorage")" "$(lower "$HOME/Library/Mobile Documents")")
+  for d in "$HOME/Library/CloudStorage" "$HOME/Library/Mobile Documents" \
+      "$HOME"/[Dd][Rr][Oo][Pp][Bb][Oo][Xx]* "$HOME"/[Oo][Nn][Ee][Dd][Rr][Ii][Vv][Ee]* \
+      "$HOME"/[Gg][Oo][Oo][Gg][Ll][Ee]' '[Dd][Rr][Ii][Vv][Ee]*; do
+    [ -d "$d" ] || continue
+    CLOUD_DIRS[${#CLOUD_DIRS[@]}]="$d"
+    CLOUD_ROOTS[${#CLOUD_ROOTS[@]}]="$(lower "$d")"
+    CLOUD_ROOTS[${#CLOUD_ROOTS[@]}]="$(lower "$(physical "$d")")"
+  done
+}
+
+# resolved PATH: where PATH leads with every symlink resolved, also when its last parts do
+# not exist yet. Status 1 when that cannot be told: a link to nothing or to a file, a
+# folder that cannot be entered, or .. below a folder that does not exist.
+resolved() {
+  local p="$1" rest="" real
+  real="$(physical "$p")"
+  [ -n "$real" ] && { printf '%s\n' "$real"; return 0; }
+  while :; do
+    { [ -e "$p" ] || [ -L "$p" ]; } && return 1
+    case "$p" in /|.) return 1 ;; esac
+    case "$(basename "$p")" in ..) return 1 ;; esac
+    rest="/$(basename "$p")$rest"
+    p="$(dirname "$p")"
+    real="$(physical "$p")"
+    [ -n "$real" ] && { printf '%s%s\n' "${real%/}" "$rest"; return 0; }
+  done
+}
+
+# has_ancestor PATH DIR: DIR is PATH or one of the folders above it, by identity on disk.
+# Names are not enough: a folder has a second name under /System/Volumes/Data, which is
+# not a symlink. PATH is absolute with its symlinks resolved.
+has_ancestor() {
+  local p="$1"
+  while [ -n "$p" ]; do
+    [ "$p" -ef "$2" ] && return 0
+    p="${p%/*}"
+  done
+  [ / -ef "$2" ]
+}
+
+# cloud_relation PATH: inside (in a cloud-synced folder, or that folder), holds (it holds
+# one), unresolved (where it leads cannot be told), or none
+cloud_relation() {
+  local real root p unresolved=""
+  load_cloud_roots
+  real="$(resolved "$1")" || unresolved=yes
+  for p in "$1" "$real"; do
+    [ -n "$p" ] || continue
+    p="$(lower "${p%/}")"
+    for root in "${CLOUD_ROOTS[@]}"; do
+      case "$p/" in "$root/"*) echo inside; return ;; esac
+      case "$root/" in "$p/"*) echo holds; return ;; esac
+    done
+  done
+  if [ -n "$unresolved" ]; then echo unresolved; return; fi
+  if [ "${#CLOUD_DIRS[@]}" -gt 0 ]; then
+    for root in "${CLOUD_DIRS[@]}"; do
+      has_ancestor "$real" "$root" && { echo inside; return; }
+      p="$(physical "$root")"
+      has_ancestor "$p" "$real" && { echo holds; return; }
+    done
+  fi
+  echo none
+}
+
+# guard KIND PATH COMMAND: set GUARD_KIND and GUARD_COMMAND to what may be handed out for
+# PATH. Whatever a list says, a cloud-synced folder is cloud-sync, and a folder that holds
+# one or whose target is unknown is the user's own decision; neither has a command.
+guard() {
+  GUARD_KIND="$1"; GUARD_COMMAND="$3"
+  case "$1" in cache|download|build) ;; *) return 0 ;; esac
+  case "$(cloud_relation "$2")" in
+    none) return 0 ;;
+    inside) GUARD_KIND=cloud-sync ;;
+    *) GUARD_KIND=personal ;;
+  esac
+  GUARD_COMMAND=""
+}
+
+# split_line LINE: L_ORIGIN, L_PATTERN, L_KIND, L_COMMAND, L_REASON, and L_PATH, the
+# pattern with ~ replaced. By hand: read with IFS set to a tab merges consecutive tabs,
+# which would move the reason into the empty command field.
+split_line() {
+  local line="$1" TAB='	'
+  L_ORIGIN="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
+  L_PATTERN="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
+  L_KIND="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
+  L_COMMAND="${line%%"$TAB"*}"; L_REASON="${line#*"$TAB"}"
+  L_PATH="$L_PATTERN"
+  case "$L_PATH" in '~'*) L_PATH="$HOME${L_PATH#\~}" ;; esac
+}
+
+# expand PATTERN: set EXPANDED to the locations PATTERN stands for. Only * is a pattern;
+# every other character, in the list or in the home folder's own path, means itself.
+# Without a match it is PATTERN as written.
+expand() {
+  EXPANDED=("$1")
+  case "$1" in *'*'*) ;; *) return 0 ;; esac
+  local pat="$1" oldifs="$IFS"
+  pat="${pat//\\/\\\\}"; pat="${pat//\[/\\[}"; pat="${pat//\?/\\?}"
+  # an empty IFS: the pattern and its matches are never split at a space or a newline
+  IFS=''
+  shopt -s nullglob
+  EXPANDED=($pat)
+  shopt -u nullglob
+  IFS="$oldifs"
+  [ "${#EXPANDED[@]}" -gt 0 ] || EXPANDED=("$1")
+}
+
+# guarded_list: the candidate lines, each with the kind and command that may be handed
+# out. A * line loses its command when any folder it expands to may not have one.
+# With the argument report, a line that lost its command is also named on stderr.
+# Returns what candidates returned; 1 too when report named a line.
+guarded_list() {
+  local all rc line p kind command
+  all="$(candidates)"; rc=$?
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    split_line "$line"; kind="$L_KIND"; command="$L_COMMAND"
+    expand "$L_PATH"
+    for p in "${EXPANDED[@]}"; do
+      guard "$L_KIND" "$p" "$L_COMMAND"
+      [ "$GUARD_KIND" = "$L_KIND" ] || { kind="$GUARD_KIND"; command="$GUARD_COMMAND"; break; }
+    done
+    if [ "$command" != "$L_COMMAND" ] && [ "${1:-}" = report ]; then
+      echo "$L_PATTERN: a command is not allowed here, this folder is synced to a cloud service, holds one that is, or leads to an unknown place" >&2
+      [ "$rc" -eq 0 ] && rc=1
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "$L_ORIGIN" "$L_PATTERN" "$kind" "$command" "$L_REASON" || return 2
+  done < <(printf '%s\n' "$all")
+  return $rc
+}
+
 candidates() {
   # 1: a malformed line was left out; 2: a list could not be read, so lines are missing
-  local rc=0 st=0
-  check_candidates shipped "$CANDIDATES" || rc=$?
+  local rc=0 st=0 origin=shipped
+  [ -n "${DISK_SPACE_CANDIDATES:-}" ] && ! [ "$CANDIDATES" -ef "$HERE/../data/candidates.tsv" ] && origin=override
+  check_candidates "$origin" "$CANDIDATES" || rc=$?
   check_candidates local "$LOCAL_CANDIDATES" || st=$?
   [ "$st" -gt "$rc" ] && rc=$st
   return $rc
 }
 
 # candidate_for PATH: the candidate lines whose path pattern expands to PATH, expanded
-# the way sizes expands it. 3: every list was read and no line matched; 2: a list could
-# not be read or the line could not be printed.
+# the way sizes expands it, with the kind and command that may be handed out for PATH.
+# 3: every list was read and no line matched; 2: a list could not be read or the line
+# could not be printed.
 candidate_for() {
-  local want="$1" all line rest pattern p oldifs="$IFS" TAB='	' found=3
+  local want="$1" all line p found=3 mark=""
+  is_unsafe "$want" && mark=unsafe_
   all="$(candidates)"; [ $? -le 1 ] || return 2
   while IFS= read -r line; do
-    rest="${line#*"$TAB"}"
-    pattern="${rest%%"$TAB"*}"
-    case "$pattern" in '~'*) pattern="$HOME${pattern#\~}" ;; esac
-    IFS='
-'
-    for p in $pattern; do
-      if [ "$p" = "$want" ]; then printf '%s\n' "$line" || return 2; found=0; break; fi
+    [ -n "$line" ] || continue
+    split_line "$line"
+    expand "$L_PATH"
+    for p in "${EXPANDED[@]}"; do
+      [ "$p" = "$want" ] || continue
+      guard "$L_KIND" "$want" "$L_COMMAND"
+      printf '%s\t%s\t%s\t%s\t%s\n' "$L_ORIGIN" "$L_PATTERN" "$mark$GUARD_KIND" "$GUARD_COMMAND" "$L_REASON" || return 2
+      found=0; break
     done
-    IFS="$oldifs"
   done < <(printf '%s\n' "$all")
+  return $found
+}
+
+# is_listed REAL: REAL, a path with its symlinks resolved, is where one of the locations
+# the candidate lists expand to leads. Compared as places, so a second hard link to a
+# listed file is not that file.
+is_listed() {
+  local all line p
+  all="$(candidates 2>/dev/null)"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    split_line "$line"
+    expand "$L_PATH"
+    for p in "${EXPANDED[@]}"; do
+      if [ -d "$p" ]; then [ "$p" -ef "$1" ] && return 0
+      elif [ -f "$p" ] && [ "$p" -ef "$1" ]; then
+        p="$(physical "$p")"
+        [ "$(dirname "$p")" -ef "$(dirname "$1")" ] && [ "$(lower "$(basename "$p")")" = "$(lower "$(basename "$1")")" ] && return 0
+      fi
+    done
+  done < <(printf '%s\n' "$all")
+  return 1
+}
+
+# query_for COMMAND: set QUERY to the command that prints the folder COMMAND cleans, asked
+# from the same tool. Spaces around and between the words do not matter to the shell, nor
+# here. This list is closed; any other command is unknown.
+query_for() {
+  local words
+  IFS=' ' read -r -a words <<< "$1"
+  case "${words[*]-}" in
+    'uv cache prune') QUERY=(uv cache dir) ;;
+    'pip cache purge') QUERY=(pip cache dir) ;;
+    'npm cache clean --force') QUERY=(npm config get cache) ;;
+    'brew cleanup --prune=all') QUERY=(brew --cache) ;;
+    *) return 1 ;;
+  esac
+}
+
+ACTS_ON_LIMIT=20
+acts_on() {
+  local want="$1" rows st line status place found=3 n=0
+  rows="$(candidate_for "$want")"; st=$?
+  [ "$st" -eq 0 ] || return "$st"
+  while IFS= read -r line; do
+    split_line "$line"
+    # an unsafe_ kind is none of these three, so such a path is never asked about
+    case "$L_KIND" in cache|download|build) ;; *) continue ;; esac
+    [ -n "$L_COMMAND" ] || continue
+    found=0; status=unknown; place=""; n=$((n + 1))
+    tmpdir
+    if query_for "$L_COMMAND" && run_limited "$ACTS_ON_LIMIT" "$TMPD/acts.$n" "${QUERY[@]}" 2>/dev/null; then
+      # exactly one absolute path: a second line, even an empty one, is not an answer
+      place="$(cat "$TMPD/acts.$n")"
+      [ "$(wc -l < "$TMPD/acts.$n")" -le 1 ] || place=""
+      case "$place" in
+        *[[:cntrl:]]*|[!/]*|'') place="" ;;
+        *)
+          case "$(cloud_relation "$place")" in
+            inside|holds) status=cloud ;;
+            # the same folder by its identity, not its spelling
+            none) if [ "$place" -ef "$want" ]; then status=same; else status=elsewhere; fi ;;
+            *) place="" ;;
+          esac ;;
+      esac
+    fi
+    printf '%s\t%s\t%s\n' "$status" "$place" "$L_COMMAND" || return 2
+  done < <(printf '%s\n' "$rows")
   return $found
 }
 
@@ -302,35 +540,26 @@ DATALESS_CMD="find -x"
 # emit_row SIZE KIND PATH COMMAND REASON ORIGIN ONLINE_ONLY
 emit_row() {
   local kind="$2" path="$3"
-  case "$path" in
-    *[\$\`\;\|\&\<\>\\\"\'\!\*\?\[\]\(\)\{\}]*|*[[:cntrl:]]*)
-      kind="unsafe_$kind"; path="$(printf '%q' "$path")" ;;
-  esac
+  is_unsafe "$path" && { kind="unsafe_$kind"; path="$(printf '%q' "$path")"; }
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$kind" "$path" "$4" "$5" "$6" "$7"
 }
 
 sizes() {
-  local min="${1:-1}" started="$SECONDS" origin pattern kind command reason p left
-  local kb gb online oldifs du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0 all
+  local min="${1:-1}" started="$SECONDS" origin kind command reason p left
+  local kb gb online du="${DISK_SPACE_DU:-du}" dl="${DISK_SPACE_DATALESS:-}" n=0 t0 lists=0 all
   # A list that could not be read leaves locations out: measure the rest, then exit 2.
   # Kept in memory: a disk too full for a temporary file must not cut the list short.
   all="$(candidates)"; [ $? -ge 2 ] && lists=2
-  oldifs="$IFS"
-  local line TAB='	'
-  # Split on single tabs by hand: read with IFS set to a tab merges consecutive tabs,
-  # which would move the reason into the empty command field.
+  local line
   while IFS= read -r line; do
     [ -n "$line" ] || continue
-    origin="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
-    pattern="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
-    kind="${line%%"$TAB"*}"; line="${line#*"$TAB"}"
-    command="${line%%"$TAB"*}"; reason="${line#*"$TAB"}"
-    case "$pattern" in '~'*) pattern="$HOME${pattern#\~}" ;; esac
-    IFS='
-'
-    for p in $pattern; do
-      IFS="$oldifs"
+    split_line "$line"
+    origin="$L_ORIGIN"; reason="$L_REASON"
+    expand "$L_PATH"
+    for p in "${EXPANDED[@]}"; do
       [ -e "$p" ] || continue
+      guard "$L_KIND" "$p" "$L_COMMAND"
+      kind="$GUARD_KIND"; command="$GUARD_COMMAND"
       n=$((n + 1)); online=""; t0=$SECONDS
       # one budget per location, shared by du and the online-only scan
       left=$((RUN_LIMIT - (SECONDS - started)))
@@ -355,16 +584,18 @@ sizes() {
       fi
       emit_row "$gb" "$kind" "$p" "$command" "$reason" "$origin" "$online"
     done
-    IFS="$oldifs"
   done < <(printf '%s\n' "$all")
   return $lists
 }
 
 # physical PATH: the path with every symlink resolved, or nothing
 physical() {
-  if [ -d "$1" ]; then (cd "$1" 2>/dev/null && pwd -P)
+  # cd -P: .. is taken from where a link leads, as the system does when it opens the path
+  # ./ before a relative path: cd takes a lone - for the previous folder
+  case "$1" in /*) ;; *) set -- "./$1" ;; esac
+  if [ -d "$1" ]; then (cd -P -- "$1" 2>/dev/null && pwd -P)
   elif [ -f "$1" ] && [ ! -L "$1" ]; then
-    local d; d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" && printf '%s/%s\n' "$d" "$(basename "$1")"
+    local d; d="$(cd -P -- "$(dirname "$1")" 2>/dev/null && pwd -P)" && printf '%s/%s\n' "${d%/}" "$(basename "$1")"
   fi
 }
 
@@ -381,6 +612,8 @@ online_only() {
   local target real root inside="" f done=0 failed=0 skipped=0
   target="${1:-}"
   [ -n "$target" ] || { echo "usage: $0 online-only PATH" >&2; return 64; }
+  case "$target" in *'
+'*) echo "online-only: refused, the name holds a newline" >&2; return 64 ;; esac
   real="$(physical "$target")"
   [ -n "$real" ] || { echo "online-only: not a folder or plain file: $target" >&2; return 64; }
   while IFS= read -r root; do
@@ -390,6 +623,7 @@ online_only() {
 $(online_only_roots)
 EOF_ROOTS
   [ -n "$inside" ] || { echo "online-only: refused, not inside iCloud Drive or Dropbox: $target" >&2; return 64; }
+  is_listed "$real" || { echo "online-only: refused, not a location on the candidate list: $target (add it to candidates.local.tsv as cloud-sync first)" >&2; return 64; }
   tmpdir
   # find decides which files are already online-only (one process for the whole folder,
   # not one stat per file). The test hook stands in for the dataless flag by file name.
@@ -454,10 +688,11 @@ probe() {
   echo "probe_result=$result"
 }
 
-usage() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
-# candidates needs no temporary directory, so a full disk cannot make a lookup fail
-case "${1:-}" in candidates) ;; *) tmpdir ;; esac
+# candidates needs no temporary directory, so a full disk cannot make a lookup fail;
+# acts-on creates it only when it has a tool to ask
+case "${1:-}" in candidates|acts-on) ;; *) tmpdir ;; esac
 case "${1:-}" in
   probe) probe ;;
   # Rows are printed as each location is measured, in the order of the candidate list,
@@ -475,7 +710,7 @@ case "${1:-}" in
   validate)
     rc=0
     kb validate "$KB" "$LOCAL_KB" || rc=1
-    candidates >/dev/null || rc=1
+    guarded_list report >/dev/null || rc=1
     [ "$rc" -eq 0 ] && echo "candidates are valid"
     exit $rc
     ;;
@@ -487,7 +722,10 @@ case "${1:-}" in
       [ -n "$2" ] || { echo "candidates: PATH is empty" >&2; exit 64; }
       candidate_for "$2"; exit $?
     fi
-    candidates; exit 0 ;;
+    guarded_list; exit 0 ;;
+  acts-on)
+    if [ "$#" -ne 2 ] || [ -z "$2" ]; then echo "acts-on takes one PATH; quote a path that holds spaces" >&2; exit 64; fi
+    acts_on "$2"; exit $? ;;
   online-only) online_only "${2:-}"; exit $? ;;
   *) usage ;;
 esac

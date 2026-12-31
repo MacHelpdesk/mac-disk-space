@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 — 2026-12-29
+
+清理之前先確認指令會動到哪裡（MacHelpdesk/mac-disk-space#17）。規格在 Spectra change `idd-17-command-targets`。
+
+- 新子命令 `acts-on PATH`：問工具自己（例如 `uv cache dir`）清理指令會動到哪個資料夾，印出 `same`、`elsewhere`、`cloud` 或 `unknown`。只查詢，不清理。skill 執行前依結果說明；`cloud` 不執行。
+- 雲端同步的資料夾不論清單怎麼寫，都不會拿到清理指令；`validate` 會指出那一行。捷徑、大小寫不同的寫法、包含雲端資料夾的上層資料夾也算。
+- `candidates PATH` 對含 shell 特殊字元的路徑加上 `unsafe_`；用 `DISK_SPACE_CANDIDATES` 換掉的清單，來源標成 `override`，不再是 `shipped`。
+- **行為改變**：`online-only` 只接受候選清單上的位置。要處理子資料夾，先加進 `candidates.local.tsv`。
+- Homebrew 那一列的理由寫明：指令也會移除已安裝套件的舊版本，不在那個資料夾裡。
+- 刪除本機快照先不帶 `sudo`，被拒絕才開終端機視窗（MacHelpdesk/mac-disk-space#14）。
+
+實測範圍：`acts-on` 在 macOS 27.4 對 `uv`、`pip`、`npm`、`brew` 查過一次；清理指令仍然沒有在實機上執行過。
+
 ## 0.3.0 — 2026-12-28
 
 新增 skill `snapshot-clear`（MacHelpdesk/mac-disk-space#19）：只處理時光機本機快照，不必先跑整台 Mac 的量測。

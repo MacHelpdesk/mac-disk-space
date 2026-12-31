@@ -84,7 +84,7 @@ out="$(DISK_SPACE_LOCAL_CANDIDATES="$TMPD/local.tsv" /bin/bash "$TOOL" candidate
 printf '%s\n' "$out" | grep -q '	~/mine	' && ok || bad "valid personal candidate dropped: $out"
 printf '%s\n' "$out" | grep -q 'bad' && bad "malformed personal candidate kept" || ok
 grep -q 'malformed' "$TMPD/err" && ok || bad "malformed personal candidate not reported"
-n="$(printf '%s\n' "$out" | awk -F'\t' '$1=="shipped"' | wc -l | tr -d ' ')"
+n="$(printf '%s\n' "$out" | awk -F'\t' '$1=="override"' | wc -l | tr -d ' ')"
 [ "$n" -ge 1 ] && ok || bad "shipped candidates hidden by a bad personal line"
 
 # a valid personal entry is listed as local, and show tells to ask before every command
@@ -107,10 +107,10 @@ printf '~/.cache/uv\tcache\tuv cache prune\tuv cache\n~/cloud-*\tcloud-sync\t\ts
 printf '~/mine\tcache\tmy-clean --all\tmy cache\n' > "$TMPD/lookup.local.tsv"
 lookup() { HOME="$LH" DISK_SPACE_CANDIDATES="$TMPD/lookup.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/lookup.local.tsv" /bin/bash "$TOOL" candidates "$@"; }
 out="$(lookup "$LH/.cache/uv")"; rc=$?
-[ "$out" = "$(printf 'shipped\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && ok || bad "lookup of the uv path printed '$out'"
+[ "$out" = "$(printf 'override\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && ok || bad "lookup of the uv path printed '$out'"
 [ "$rc" -eq 0 ] && ok || bad "lookup of the uv path exited $rc"
 out="$(lookup "$LH/cloud-A")"; rc=$?
-[ "$out" = "$(printf 'shipped\t~/cloud-*\tcloud-sync\t\tsynced folder')" ] && [ "$rc" -eq 0 ] && ok || bad "lookup through a * pattern printed '$out' (exit $rc)"
+[ "$out" = "$(printf 'override\t~/cloud-*\tcloud-sync\t\tsynced folder')" ] && [ "$rc" -eq 0 ] && ok || bad "lookup through a * pattern printed '$out' (exit $rc)"
 out="$(lookup "$LH/elsewhere")"; rc=$?
 [ -z "$out" ] && [ "$rc" -eq 3 ] && ok || bad "lookup of an unlisted path printed '$out' (exit $rc), want nothing and 3"
 out="$(lookup "$LH/mine")"; rc=$?
@@ -135,7 +135,7 @@ out="$(lookup "$LH/mine staging")"; rc=$?
 [ "$out" = "$(printf 'local\t~/mine staging\tcache\tother-clean\tother')" ] && [ "$rc" -eq 0 ] && ok || bad "a path with a space printed '$out' (exit $rc)"
 # a lookup needs no temporary directory: an unusable one changes neither answer
 out="$(TMPDIR="$TMPD/does-not-exist" lookup "$LH/.cache/uv" 2>/dev/null)"; rc=$?
-[ "$out" = "$(printf 'shipped\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && [ "$rc" -eq 0 ] && ok || bad "a lookup without a temporary directory printed '$out' (exit $rc)"
+[ "$out" = "$(printf 'override\t~/.cache/uv\tcache\tuv cache prune\tuv cache')" ] && [ "$rc" -eq 0 ] && ok || bad "a lookup without a temporary directory printed '$out' (exit $rc)"
 TMPDIR="$TMPD/does-not-exist" lookup "" >/dev/null 2>&1; rc=$?
 [ "$rc" -eq 64 ] && ok || bad "an empty PATH without a temporary directory exits $rc, want 64"
 # spec-example: disk-space-knowledge-base / lists that cannot be read

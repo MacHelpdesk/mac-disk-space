@@ -69,6 +69,12 @@ want_lk='0|恰好一行可執行|列出那一行
 $lk"
 printf '%s\n' "$steps" | sed -n 3p | grep -q '^3\. `df -k /`' && ok || bad "Step 3 step 3 is not df -k /"
 
+# spec-example: disk-space-skill / what an acts-on status leads to
+ao="$(awk 'index($0, "#### 指令會動到哪裡") == 1 { on = 1; next } on && /^##/ { exit } on && /^\| / && !/^\| *-/ { print }' "$S" | sed 1d | awk -F'|' '{ gsub(/^ +| +$/, "", $2); print $2 }' | tr '\n' ',')"
+[ "$ao" = '`same`,`elsewhere`,`cloud`,`unknown`,結束碼不是 0，或沒有印出那個指令的行,' ] && ok || bad "acts-on table rows are: $ao"
+grep -F '| `cloud` |' "$S" | grep -qF '不執行這個指令' && ok || bad "the cloud status does not say to run nothing"
+section '## 行為界線' | grep -n '' | awk -F: '/tmutil deletelocalsnapshots \/$/ { a = $1 } /sudo tmutil/ { b = $1 } END { exit !(a && b && a < b) }' && ok || bad "snapshots are not deleted without sudo first"
+
 # spec-example: disk-space-skill / rows of the table of things asked first
 [ "$(table_rows "### 先問")" = 3 ] && ok || bad "table of things asked first does not have 3 rows"
 row_cell2 "### 先問" 1 | grep -qF '`disk-space.sh candidates <路徑>`' && ok || bad "asked-first row 1 does not take the command from disk-space.sh candidates"

@@ -4,7 +4,7 @@
 
 與 [`mac-dropbox-fix`](https://github.com/MacHelpdesk/mac-dropbox-fix)、[`mac-timemachine-fix`](https://github.com/MacHelpdesk/mac-timemachine-fix) 同一個系列：先量測，再判讀，最後才動手。
 
-> **狀態：v0.3.0。** 新的 `snapshot-clear` skill 還沒有從頭到尾實跑過，它用的刪除指令手動看過兩次（macOS 27.4）。 `probe` 與 `sizes` 在實機上跑過三次（0.1.0、0.2.0 在 macOS 27.3，0.2.2 在 macOS 27.4）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑三次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
+> **狀態：v0.4.0。** `snapshot-clear` skill 還沒有從頭到尾實跑過，它用的刪除指令手動看過兩次（macOS 27.4）。 `probe` 與 `sizes` 在實機上跑過三次（0.1.0、0.2.0 在 macOS 27.3，0.2.2 在 macOS 27.4）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑三次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
 
 ## 它解決什麼
 
@@ -40,6 +40,7 @@ disk-space.sh sizes 5           # 候選位置的大小（GB），量完一列�
 disk-space.sh match             # 比對到的已知情況；結束碼 3 是沒有比對到
 disk-space.sh show <id>         # 一種情況的完整內容
 disk-space.sh validate          # 檢查知識庫與候選清單（含你自己的追加）
+disk-space.sh acts-on PATH      # 那一列的清理指令實際會動到哪個資料夾（問工具自己，不執行清理）
 disk-space.sh candidates [PATH] # 候選清單的每一行；給了 PATH 只印展開後等於 PATH 的那幾行，沒有就結束碼 3
 disk-space.sh online-only PATH  # 把 PATH 底下已下載的檔案改成僅線上（只限 iCloud 雲碟與 Dropbox）
 ```

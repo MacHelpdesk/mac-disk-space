@@ -15,6 +15,11 @@ echo c > "$DROPBOX/Big/c.bin"; echo d > "$DROPBOX/Big/fails.bin"
 echo o > "$H/Library/CloudStorage/OneDrive-Personal/x/o.txt"; echo m > "$H/Documents/mine.txt"
 ln -s "$H/Documents" "$DROPBOX/escape"
 export HOME="$H" DISK_SPACE_EVICT="$PWD/tests/stubs/evict" EVICT_LOG="$TMPD/evicted"
+# the locations the tests name are on the candidate list; $ICLOUD/unlisted is not
+export DISK_SPACE_CANDIDATES="$TMPD/c.tsv" DISK_SPACE_LOCAL_CANDIDATES="$TMPD/none"
+for p in '~/Library/Mobile Documents/com~apple~CloudDocs/Notes' '~/Library/CloudStorage/*/*' '~/Library/CloudStorage' '~/Documents' '/tmp'; do
+  printf '%s\tcloud-sync\t\tr\n' "$p"
+done > "$DISK_SPACE_CANDIDATES"
 
 pass=0; fail=0
 ok()  { pass=$((pass+1)); }
@@ -39,6 +44,23 @@ for p in "$H/Documents" "$H/Library/CloudStorage/OneDrive-Personal/x" "$DROPBOX/
   [ "$rc" -eq 64 ] && ok || bad "$p was not refused (exit $rc)"
   [ ! -s "$EVICT_LOG" ] && ok || bad "$p reached evict"
 done
+
+# a folder inside a verified root that is not a location on the candidate list
+mkdir -p "$ICLOUD/unlisted"; echo u > "$ICLOUD/unlisted/u.txt"; : > "$EVICT_LOG"
+err="$(/bin/bash "$TOOL" online-only "$ICLOUD/unlisted" 2>&1 >/dev/null)"; rc=$?
+[ "$rc" -eq 64 ] && [ ! -s "$EVICT_LOG" ] && ok || bad "a folder that is not listed was not refused (exit $rc)"
+printf '%s' "$err" | grep -q 'candidate list' && ok || bad "the refusal does not name the candidate list: $err"
+/bin/bash "$TOOL" online-only "$ICLOUD/Notes/" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ] && ok || bad "a listed folder written with a trailing slash was refused (exit $rc)"
+
+# a name holding a newline is refused, not taken for the file without it
+NLF="$ICLOUD/note
+"; echo 1 > "$ICLOUD/note"; echo 2 > "$NLF"
+printf '~/Library/Mobile Documents/com~apple~CloudDocs/note*\tcloud-sync\t\tr\n' >> "$DISK_SPACE_CANDIDATES"; : > "$EVICT_LOG"
+/bin/bash "$TOOL" online-only "$NLF" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 64 ] && [ ! -s "$EVICT_LOG" ] && ok || bad "a name holding a newline was not refused (exit $rc)"
+/bin/bash "$TOOL" online-only "$ICLOUD/note" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 0 ] && ok || bad "a listed file was refused (exit $rc)"
 
 # spec-example: disk-space-online-only / one of two files already online-only
 # files already online-only are skipped (DISK_SPACE_DATALESS_TEST marks paths as dataless)
