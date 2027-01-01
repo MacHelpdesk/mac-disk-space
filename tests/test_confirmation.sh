@@ -36,7 +36,7 @@ for w in '清理指令' 'online-only' '本機快照'; do has "$a" "$w" "disk-spa
 
 # the confirmation formats
 c="$(block "$D" '### 確認格式')"
-for w in 我將執行： 指令： 刪了會失去什麼： 影響範圍： '⚠ 收不回的部分：' 要你自己確認的： '要執行哪幾項？'; do has "$c" "$w" "disk-space confirmation"; done
+for w in 我將執行： 指令： 刪了會失去什麼： 指令來源： 重新下載或重建： 大小量不出來 影響範圍： '⚠ 收不回的部分：' 要你自己確認的： '要執行哪幾項？'; do has "$c" "$w" "disk-space confirmation"; done
 c="$(block "$N" '## Step 2')"
 for w in 要執行： 影響範圍： '⚠ 做了就收不回：' 要你自己確認的： '要執行嗎？'; do has "$c" "$w" "snapshot-clear confirmation"; done
 
@@ -45,7 +45,11 @@ count() { # FILE HEADING WANT
   grep -q "^$2" "$1" && [ "$(part "$1" "$2" | grep -cE '^\| [0-9]+ \|')" = "$3" ] && ok || bad "$1: '$2' does not have $3 rows"
 }
 count "$D" '### 什麼時候要先釐清：只有這三種' 3
-count "$D" '### 殘餘：只有這四項' 4
+count "$D" '### 殘餘：固定四項，加上使用者說過的' 4
+has "$(part "$D" '### 殘餘')" '都逐條加上去' "disk-space residue"
+has "$(part "$D" '### 執行前問一次')" '和剛才列出的完全相同才執行' "disk-space re-check before running"
+for f in "$D" "$N"; do grep -qF '開了視窗就返回，那時還沒刪' "$f" && ok || bad "$f: does not wait for the Terminal window"; done
+has "$(part "$N" '## 確認協定')" '只能全部刪' "snapshot-clear clarification"
 has "$(part "$D" '### 殘餘')" '不能因為腳本查過了就省略或寫「無」' "disk-space residue"
 has "$(part "$D" '### 復原方式')" '無法還原' "disk-space undo"
 has "$(part "$D" '### 執行前問一次')" '用〈確認格式〉' "disk-space Step 3"

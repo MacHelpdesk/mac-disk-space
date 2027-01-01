@@ -37,6 +37,7 @@ osascript -e 'tell application "Terminal"' -e 'activate' \
 
 - 不用 `sudo -S`、不把密碼寫進檔案或環境變數。
 - 不請使用者在 Claude Code 輸入 `! sudo …`：`!` 沒有終端機，`sudo` 讀不到密碼而失敗。
+- `osascript` 開了視窗就返回，那時還沒刪。請使用者輸入密碼、等它跑完之後說一聲，再做下一步；沒有說之前不量、不回報。
 - 刪完之後再跑一次 `probe`，看 `local_snapshots` 與 `df`。APFS 會在背景慢慢回收，可用空間在幾分鐘內持續增加是正常的，隔一兩分鐘再量一次。
 
 ### 只說明步驟，由使用者自己做：只有這五件
