@@ -52,7 +52,7 @@ build-clear.sh show <計畫檔>   # 那一組的每一個資料夾，由大到�
 | `packaged` | 裡面有打包好的成品（`.dmg`、`.pkg`、`.mcpb`、`.ipa`、`.xcarchive`） |
 | `no-project-file` | 旁邊沒有專案檔，不確定是編譯產物 |
 | `git-tracked`、`git-not-ignored`、`git-unknown` | git 有追蹤裡面的檔案；git 沒有忽略它；查不出來 |
-| `unsaved-work` | 裡面的套件是 git repo，而且有還沒 commit 的改動、stash 或沒有推上去的 commit |
+| `unsaved-work` | 裡面的套件是 git repo，而且有還沒 commit 的改動、stash、沒有推上去的 commit、另一個 worktree，或沒有設定 remote |
 | `job-open`、`job-unknown` | 那個 Claude Code 背景工作還沒結束；查不出來 |
 | `cloud`、`outside`、`skipped` | 在雲端同步資料夾裡；不在搜尋範圍；在封存資料夾裡或使用者排除了 |
 | `unreadable`、`odd-name`、`gone`、`other-group` | 有讀不到的部分；名稱含控制字元或反斜線；已經不在了；和計畫不是同一組 |
