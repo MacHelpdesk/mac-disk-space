@@ -394,15 +394,18 @@ is_listed() {
 
 # query_for COMMAND: set QUERY to the command that prints the folder COMMAND cleans, asked
 # from the same tool. Spaces around and between the words do not matter to the shell, nor
-# here. This list is closed; any other command is unknown.
+# here. This list is closed; any other command is unknown. QUERY_KEY is set when the answer
+# is JSON: the folder is QUERY_SUB in the folder under that key.
 query_for() {
   local words
+  QUERY_KEY=""; QUERY_SUB=""
   IFS=' ' read -r -a words <<< "$1"
   case "${words[*]-}" in
     'uv cache prune') QUERY=(uv cache dir) ;;
     'pip cache purge') QUERY=(pip cache dir) ;;
     'npm cache clean --force') QUERY=(npm config get cache) ;;
     'brew cleanup --prune=all') QUERY=(brew --cache) ;;
+    'container prune') QUERY=(container system status --format json); QUERY_KEY=paths.appRoot; QUERY_SUB=containers ;;
     *) return 1 ;;
   esac
 }
@@ -420,12 +423,19 @@ acts_on() {
     found=0; status=unknown; place=""; n=$((n + 1))
     tmpdir
     if query_for "$L_COMMAND" && run_limited "$ACTS_ON_LIMIT" "$TMPD/acts.$n" "${QUERY[@]}" 2>/dev/null; then
+      if [ -n "$QUERY_KEY" ]; then
+        # -n: no newline of its own, so any newline is part of the value, and $(...) would drop it
+        plutil -extract "$QUERY_KEY" raw -n -o - "$TMPD/acts.$n" > "$TMPD/acts.$n.key" 2>/dev/null || : > "$TMPD/acts.$n.key"
+        [ "$(wc -l < "$TMPD/acts.$n.key")" -eq 0 ] || : > "$TMPD/acts.$n.key"
+        mv "$TMPD/acts.$n.key" "$TMPD/acts.$n"
+      fi
       # exactly one absolute path: a second line, even an empty one, is not an answer
       place="$(cat "$TMPD/acts.$n")"
       [ "$(wc -l < "$TMPD/acts.$n")" -le 1 ] || place=""
       case "$place" in
         *[[:cntrl:]]*|[!/]*|'') place="" ;;
         *)
+          [ -n "$QUERY_SUB" ] && place="${place%/}/$QUERY_SUB"
           case "$(cloud_relation "$place")" in
             inside|holds) status=cloud ;;
             # the same folder by its identity, not its spelling

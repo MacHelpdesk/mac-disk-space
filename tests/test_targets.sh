@@ -160,6 +160,24 @@ want_acts "a path that is not listed" "$HOME/nowhere" "" 3
 acts >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on without a path should exit 64"
 acts "" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on with an empty path should exit 64"
 acts a b >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on with two paths should exit 64"
+# Apple container names its data folder inside a JSON answer; the containers are one folder in it
+CR="$HOME/Library/Application Support/com.apple.container"; mkdir -p "$CR/containers" "$HOME/moved/containers"
+printf '~/Library/Application Support/com.apple.container/containers\tbuild\tcontainer prune\tr\n' > "$TMPD/cont.tsv"
+want_cont() { # LABEL REPLY WANT-LINE
+  tool container "system status --format json" "$2"
+  out="$(DISK_SPACE_CANDIDATES="$TMPD/cont.tsv" acts "$CR/containers" 2>/dev/null)"; rc=$?
+  [ "$out" = "$3" ] && [ "$rc" -eq 0 ] && ok || bad "container, $1: printed '$out' (exit $rc), want '$3' and 0"
+}
+json() { printf "echo '{\"paths\":{\"appRoot\":\"%s\"},\"status\":\"running\"}'" "$1"; }
+want_cont "same folder" "$(json "$CR/")" "same$T$CR/containers${T}container prune"
+want_cont "same folder, no slash at the end" "$(json "$CR")" "same$T$CR/containers${T}container prune"
+want_cont "moved" "$(json "$HOME/moved/")" "elsewhere$T$HOME/moved/containers${T}container prune"
+want_cont "in the cloud" "$(json "$HOME/Library/CloudStorage/Dropbox/c/")" "cloud$T$HOME/Library/CloudStorage/Dropbox/c/containers${T}container prune"
+for reply in "exit 1" "echo" "echo not json" "echo '{}'" "echo '{\"paths\":{}}'" "$(json "")" "$(json relative)" "$(json '/a\nb')" "$(json '/a\n')"; do
+  want_cont "reply $reply" "$reply" "unknown$T${T}container prune"
+done
+rm "$B/container"
+out="$(DISK_SPACE_CANDIDATES="$TMPD/cont.tsv" acts "$CR/containers" 2>/dev/null)"; [ "$out" = "unknown$T${T}container prune" ] && ok || bad "container not installed: '$out'"
 TMPDIR="$TMPD/none" acts "" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "acts-on without a temporary folder and an empty path should exit 64"
 TMPDIR="$TMPD/none" acts "$HOME/nowhere" >/dev/null 2>&1; [ $? -eq 3 ] && ok || bad "acts-on without a temporary folder and an unlisted path should exit 3"
 DISK_SPACE_CANDIDATES="$TMPD/gone" acts "$HOME/.npm" >/dev/null 2>&1; [ $? -eq 2 ] && ok || bad "acts-on with a missing list should exit 2"
@@ -170,6 +188,10 @@ while IFS= read -r c; do
   case "$c" in "xcrun simctl delete unavailable") continue ;; esac
   grep -qF "'$c')" "$TOOL" && ok || bad "acts-on does not know the shipped command: $c"
 done < <(awk -F'\t' '!/^#/ && $3 != "" { print $3 }' plugin/data/candidates.tsv)
+row="$(grep -F 'container prune' plugin/data/candidates.tsv)"
+for w in '所有停用的容器' '輸出' '映像檔共用'; do case "$row" in *"$w"*) ok ;; *) bad "the container row does not say: $w" ;; esac; done
+awk -F'\t' '$1 == "~/.claude/jobs"' plugin/data/candidates.tsv | grep -q '^~/.claude/jobs	personal		' && ok || bad "the background jobs folder is not a personal row"
+for p in 'Superior Drummer' EZDrummer; do grep -q "^/Library/Application Support/$p	download		" plugin/data/candidates.tsv && ok || bad "no $p row"; done
 grep -F 'brew cleanup' plugin/data/candidates.tsv | grep -q '不在這個資料夾' && ok || bad "the Homebrew reason does not say it reaches outside the folder"
 
 # several locations of one parent: the check of the parent may stand for a sibling only when

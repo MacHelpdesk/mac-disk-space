@@ -376,7 +376,7 @@ disk-space.sh sizes 1 '<萬用字元>'
 | 合併的列先看明細再點名（〈合併的列〉） | 腳本的部分只在 `tests/test_sizes.sh` 驗過；skill 還沒有這樣實跑過 |
 | 刪除本機快照後可用空間回升 | 在 macOS 27.3 手動做過一次（不是由這個 skill 執行）：刪完後幾分鐘內持續增加。不帶 `sudo` 的指令在 macOS 27.4 的管理者帳號手動看過兩次，都成功、沒有要求密碼；標準帳號與其他版本未驗證 |
 | 〈確認協定〉的確認與回報格式 | 未驗證：只在 `tests/test_confirmation.sh` 檢查文字，還沒有照它實跑過 |
-| 候選清單裡的清理指令 | 未驗證 |
-| `acts-on` 查出指令會動到哪裡 | 已實測一次（macOS 27.4，2026-12-29）：`uv`、`pip`、`npm`、`brew` 都回報 `same`；用 `UV_CACHE_DIR` 把 uv 的快取指到別處時回報 `elsewhere`；模擬器那一列沒有查詢方法，回報 `unknown`。清理指令本身沒有執行 |
+| 候選清單裡的清理指令 | `container prune` 手動跑過一次（macOS 27.4，container 1.7.1，2027-01-01）：刪掉一個測試容器，映像檔沒有少；不是由這個 skill 執行。其他指令未驗證 |
+| `acts-on` 查出指令會動到哪裡 | 已實測一次（macOS 27.4，2026-12-29）：`uv`、`pip`、`npm`、`brew` 都回報 `same`；用 `UV_CACHE_DIR` 把 uv 的快取指到別處時回報 `elsewhere`；模擬器那一列沒有查詢方法，回報 `unknown`。清理指令本身沒有執行。`container` 在 2027-01-01 另外查過一次，回報 `same` |
 | `disk-space-measure` agent（由 skill 派出量測與判讀） | 未驗證：四項裡缺一項。最近一次是 0.2.2 發布前（macOS 27.4，Claude Code 2.1.354，2026-12-22，無頭模式，從 skill 派出），照 transcript 寫。(1) 列數：`sizes` 印出 45 列，其中 5 列 `not-measured`；agent 交回 45 列，核對數字相符，主對話也寫出自己數到 45 列。(2) 指令：agent 跑了 8 個指令（`probe`、`match`、`df -k /`、`sizes 5`、四次 `show`），全部在清單內、一次一個，`sizes 5` 照規定設了 330000 毫秒的逾時，沒有指令失敗。(3) 權限提示：**沒有量到**。這次事先允許了清單上的指令，所以沒有提示；一般互動 session 會跳幾次還不知道。(4) 版本如上。整個 session 約 6 分 45 秒。更早在 0.2.0 跑過兩次（macOS 27.3，Claude Code 2.1.330，2026-11-23）：第一次腳本回 `permission denied`，agent 接著試了清單外的指令，被權限層擋下，又讀了腳本開頭；第二次交回 58 列對 58 列。唯讀界線目前靠工具清單（只有 Bash 與 Read）與定義檔裡的封閉列舉；依 Claude Code 的 hooks 文件，plugin 的 `hooks/hooks.json` 在 subagent 裡也會執行，可以用來限制 agent 的指令，這個 plugin 還沒有用它（MacHelpdesk/mac-disk-space#8），也沒有在實機上測過 |
 | 其他 macOS 版本 | 未驗證。讀不到的訊號不會出現，也不會被當成比對到 |
