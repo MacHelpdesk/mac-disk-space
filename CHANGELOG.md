@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — 2027-01-01
+
+清理的確認與回報照 Foresay（MacHelpdesk/mac-disk-space#24），與 mac-icloud-offload、mac-remote-offload 同一套做法。腳本與判定表沒有改。
+
+- `disk-space` 新增〈確認協定〉：要不要確認看能不能復原，不看大小；三個會改動東西的動作（清理指令、改成僅線上、刪除本機快照）都先確認，沒有「請求本身就是確認」的動作。
+- 固定的確認格式：要執行什麼、影響範圍、這次不執行的、收不回的部分、要使用者自己確認的。
+- 固定的回報格式：實際結果、沒有做的、復原方式、要使用者自己確認的。
+- 三種要先釐清的情形。
+- `snapshot-clear` 補上同一套協定與回報格式；原本的確認格式不變。
+
+實測範圍：只有文字檢查（`tests/test_confirmation.sh`），還沒有照新格式實跑過一次清理。
+
 ## 0.5.0 — 2026-12-31
 
 一個萬用字元一列，不再把兩百多個音源庫各列一列（MacHelpdesk/mac-disk-space#1）。規格在 Spectra change `idd-1-one-row-per-wildcard`。
