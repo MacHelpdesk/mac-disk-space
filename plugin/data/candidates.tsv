@@ -25,6 +25,20 @@
 ~/Movies	personal		影片
 ~/.claude/jobs	personal		Claude Code 背景工作的資料夾；裡面有工作狀態，不要整個刪掉。大多是各工作留下的副本與編譯產物，也可能有只存在這裡的筆記或還沒推上去的修改
 ~/.Trash	personal		垃圾桶；清空後無法復原
+~/Library/Application Support/com.apple.container/snapshots	download		Apple container 映像檔展開後的檔案；container image ls 看有哪些映像檔，不要的用 container image delete 刪。公開的映像檔可以重新下載，自己建的要重建
+~/Library/Caches/ms-playwright	cache		Playwright 下載的瀏覽器；刪除後，用到它的測試要先重新安裝瀏覽器
+~/.elan/toolchains	download		Lean 的各個版本；elan toolchain gc 會列出它認得的專案都沒用到的版本（只列出），再用 elan toolchain uninstall 逐一移除。之後用到時會重新下載
+~/.cache/mathlib	cache		Lean mathlib 下載過的編譯結果；下次取用要重新下載
+~/Library/Developer/Toolchains	download		另外安裝的 Swift 工具鏈；常常留著好幾個舊版。刪除前先確認沒有專案指定那個版本
+~/Library/Developer/Xcode/Archives	personal		Xcode 打包過的版本；含當時的除錯符號，刪除後那個版本的當機紀錄無法再對照
+~/Library/Application Support/MobileSync/Backup	personal		iPhone 與 iPad 在這台 Mac 上的備份；可能是唯一的一份，在 Finder 的裝置頁面管理
+~/Music/Logic Pro Library.bundle	download		Logic Pro 的音源庫；可從 Logic Pro 重新下載，但很大。刪除後，用到它的專案音軌沒有聲音
+~/Library/Application Support/Muse Hub	download		Muse Hub 下載的音源；可從 Muse Hub 重新下載。刪除後，用到它的專案音軌沒有聲音
+/Users/Shared/Epic Games	download		從 Epic Games Launcher 安裝的遊戲或 Unreal Engine；先看裡面是哪一種。可以重新下載，Unreal Engine 刪除後，用那個版本的專案打不開
+~/.claude/projects	personal		Claude Code 的對話紀錄與記憶；刪除後無法接回舊的對話，也找不回當時的內容
+~/.codex	personal		Codex 的對話紀錄、設定與登入資料；不要整個刪掉
+~/Library/Group Containers/group.com.apple.VoiceMemos.shared	personal		語音備忘錄的錄音；有開 iCloud 同步時，刪除會同步到其他裝置。在語音備忘錄 App 裡刪
+~/Library/Mail	personal		Apple Mail 的信件與附件；在 Mail App 裡刪，不要直接動檔案
 /Library/Application Support/Superior Drummer	download		Toontrack Superior Drummer 的鼓庫；可從原廠程式重新下載，但很大。刪除後，用到它的專案鼓軌沒有聲音
 /Library/Application Support/EZDrummer	download		Toontrack EZdrummer 的鼓庫；可從原廠程式重新下載。刪除後，用到它的專案鼓軌沒有聲音
 /Users/Shared/* Library	download		Native Instruments 等音源庫；可從原廠程式重新下載

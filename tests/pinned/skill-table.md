@@ -20,10 +20,44 @@
   - 種類是 `cloud-sync`、路徑在 iCloud 雲碟或 Dropbox 底下：寫「改成僅線上（先問）」。
   - 種類是 `cloud-sync` 的其他服務（OneDrive、Google Drive）：寫「在 Finder 改成僅線上（由你自己做）」。
   - 種類是 `system`：寫「由你自己做」。
+  - 編譯產物的一組：見下面〈編譯產物〉。
 - 「能拿回多少」估不出就寫「無法估計（清了才知道）」，不給猜的數字；需要時在分號後補一句原因。
 - `not-measured` 的列也列出來，寫明「沒量到」，並說是哪一種原因：超過時間，或有讀不到的部分。輸出分不出兩者時，寫「超過時間或有讀不到的部分」。
 
 最後一次問完：「要處理哪幾列？」使用者回的列號就是這次能做的全部。這只決定要處理哪幾列，還不是執行清理指令的同意；那個同意在 Step 3 看過腳本印出的指令之後才問。
+
+### 編譯產物
+
+編譯產物散在各個專案裡，不是固定位置，所以不在候選清單上，由 `build-clear.sh` 去找。它只找 `~/Developer` 與 `~/.claude/jobs`（使用者可以在 `build-folders.local.tsv` 加 `root`、`folder`、`skip`）。
+
+```bash
+build-clear.sh scan        # 最近 7 天變更過的保留；要改天數就寫 scan <天數>
+build-clear.sh show <計畫檔>   # 那一組的每一個資料夾，由大到小（MB）
+```
+
+放到背景執行，等它跑完再讀輸出。每一組在判定表最下面列成一列，列號接著編；清理方式寫「刪除這一組（先問）」，能拿回多少寫「無法估計（清了才知道）」。三組分開列、分開問：
+
+| 組 | 是什麼 |
+|---|---|
+| `build` | `.build` 與 `DerivedData`，重新編譯就會再產生 |
+| `lean` | `.lake`，含下載的 mathlib，重建可能很久 |
+| `node` | `node_modules`，要重新安裝 |
+
+`group` 那一行的數量是 0 時，寫「沒有可以刪的」，不列進表。`held` 各行是找到但保留的，原因是下面這些，不得依性質相似類推。照實說數量，不勸使用者去刪：
+
+| 原因 | 意思 |
+|---|---|
+| `recent` | 最近 7 天（或指定的天數）變更過 |
+| `in-use`、`in-use-unknown` | 有程式開著裡面的檔案，或有捷徑、設定檔指到裡面；查不出來 |
+| `packaged` | 裡面有打包好的成品（`.dmg`、`.pkg`、`.mcpb`、`.ipa`、`.xcarchive`） |
+| `no-project-file` | 旁邊沒有專案檔，不確定是編譯產物 |
+| `git-tracked`、`git-not-ignored`、`git-unknown` | git 有追蹤裡面的檔案；git 沒有忽略它；查不出來 |
+| `unsaved-work` | 裡面的套件是 git repo，而且有還沒 commit 的改動、stash、沒有推上去的 commit、另一個 worktree，或沒有設定 remote |
+| `job-open`、`job-unknown` | 那個 Claude Code 背景工作還沒結束；查不出來 |
+| `cloud`、`outside`、`skipped` | 在雲端同步資料夾裡；不在搜尋範圍；在封存資料夾裡或使用者排除了 |
+| `unreadable`、`odd-name`、`gone`、`other-group` | 有讀不到的部分；名稱含控制字元或反斜線；已經不在了；和計畫不是同一組 |
+
+`scan` 結束碼 2 是清單讀不到、格式不對，或有檢查沒跑完：把錯誤訊息給使用者看，不刪任何東西。
 
 ### 合併的列
 

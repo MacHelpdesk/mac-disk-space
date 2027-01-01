@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0 — 2027-01-01
+
+編譯產物一組確認一次就能清（MacHelpdesk/mac-disk-space#25）。規格在 Spectra change `idd-25-build-folders`。
+
+- 新腳本 `build-clear.sh`：在 `~/Developer` 與 `~/.claude/jobs` 找 `.build`、`DerivedData`、`.lake`、`node_modules`。`scan` 只讀，`delete` 只刪使用者同意的那一組。
+- 三組分開同意：`build`、`lean`、`node`。
+- 預設保留 7 天內變更過的。正在使用、git 追蹤、含打包成品、雲端同步、封存、還沒結束的背景工作，以及查不出來的，也都保留。刪每一個之前重新檢查一次。
+- skill 會改動東西的動作從三個變成四個，新的這一個同樣先確認。其他地方照舊不用 `rm -rf`。
+- 找哪裡、找什麼寫在 `build-folders.tsv`；個人的追加與排除寫在 `~/.config/mac-disk-space/build-folders.local.tsv`。
+- 候選清單多 14 個位置：Apple 容器的映像檔、Playwright 瀏覽器、Lean 與 Swift 工具鏈、mathlib 快取、Xcode 封存、iPhone 備份、Logic Pro 與 Muse Hub 音源、Epic Games、Claude Code 與 Codex 的資料、語音備忘錄、Mail。都不帶指令。
+- 裡面的套件有還沒 commit、沒推上去的內容時保留，路徑不分大小寫比對，清單或設定讀不到就停下來不刪。
+
+實測範圍：macOS 27.4 上 `scan` 的早期版本完整跑過兩次（約 3400 個資料夾，775 個符合條件，量到約 620 GB，9 到 15 分鐘）；審查後加嚴的版本只跑到八成。`delete` 只在測試用的假家目錄驗過，還沒有刪過真的資料夾。
+
 ## 0.7.0 — 2027-01-01
 
 候選清單多四個位置（MacHelpdesk/mac-disk-space#27）。規格在 Spectra change `idd-27-container-candidates`。

@@ -787,6 +787,10 @@ probe() {
   echo "probe_result=$result"
 }
 
+# build-clear.sh reads this file for its checks of cloud-synced folders; only a direct run
+# goes on to the subcommands.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 
 # candidates needs no temporary directory, so a full disk cannot make a lookup fail;

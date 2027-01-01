@@ -7,6 +7,8 @@
 - `disk-space.sh` 的完整路徑（見〈腳本與資料的位置〉），寫成「腳本：<完整路徑>」。
 - 「量測並交回報告」。
 
+派出 agent 之後，主對話在背景跑 `build-clear.sh scan`（可能要十幾分鐘；見〈編譯產物〉）。使用者只要清編譯產物時，可以只跑這一個，不派 agent；任務清單的第 1 個改成這次掃描。
+
 使用者要求清理的話（例如「清一下快取」）不要轉給 agent：agent 不清理，清理在 Step 3 由主對話逐列問過才做。
 
 agent 交回的報告有五個部分：`Signals`（`probe` 與 `df -k /` 的輸出）、`Matched entries`（比對到的知識庫條目與解法）、`Candidates`（一個位置一列）、`Failed commands`（失敗或被拒絕的指令，沒有就是 `none`）、最後一行核對數字。讀 `Signals` 時最常用的訊號：
