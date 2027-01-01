@@ -77,6 +77,10 @@ build_world() {
       hidden) echo w > w; git config status.showUntrackedFiles no ;; esac)
     age "$D/pkg-$n/.build"
   done
+  # as SwiftPM does it: a commit that only its copy of the remote has on a branch
+  proj "$D/pinned" .build Package.swift; git clone -q --mirror "$TMPD/pkg.src" "$D/pinned/.build/copy" && git clone -q --shared "$D/pinned/.build/copy" "$D/pinned/.build/checkouts"
+  (cd "$TMPD/pkg.src" && git commit -q --allow-empty -m later); git -C "$D/pinned/.build/copy" fetch -q
+  git -C "$D/pinned/.build/checkouts" checkout -q --detach "$(git -C "$TMPD/pkg.src" rev-parse HEAD)"; age "$D/pinned/.build"
   rm -rf "$TMPD/pkg.src" "$TMPD/wt"
   proj "$D/back\\slash" .build Package.swift
   proj "$J/aaaa1111/tmp/w" .build Package.swift
@@ -94,7 +98,7 @@ out="$(run scan)"; rc=$?
 [ "$rc" -eq 0 ] && ok || bad "scan exits $rc: $out"
 [ "$(find "$HOME" | sort | shasum)" = "$before" ] && ok || bad "scan changed something"
 field() { printf '%s\n' "$out" | awk -F'\t' -v a="$1" -v b="$2" -v n="$3" '$1 == a && $2 == b { print $n }'; }
-[ "$(field group build 3)" = 8 ] && ok || bad "build plan has $(field group build 3) folders, want 8: $out"
+[ "$(field group build 3)" = 9 ] && ok || bad "build plan has $(field group build 3) folders, want 9: $out"
 [ "$(field group lean 3)" = 1 ] && [ "$(field group node 3)" = 1 ] && ok || bad "lean or node is not a group of its own"
 for w in "no-project-file 2" "recent 1" "packaged 1" "in-use 6" "skipped 1" "git-tracked 3" "git-not-ignored 1" "git-unknown 4" "unsaved-work 9" "odd-name 1" "job-open 1"; do
   set -- $w; [ "$(field held "$1" 3)" = "$2" ] && ok || bad "held $1: $(field held "$1" 3), want $2"
@@ -114,9 +118,9 @@ echo new > "$D/make/.build/debug/again.o"
 dout="$(run delete "$plan")"; rc=$?
 [ "$rc" -eq 0 ] && ok || bad "delete exits $rc: $dout"
 d() { printf '%s\n' "$dout" | awk -F'\t' -v a="$1" -v b="$2" '$1 == a && (b == "" || $2 == b) { print $NF }'; }
-[ "$(d deleted '')" = 6 ] && ok || bad "deleted $(d deleted ''), want 6: $dout"
+[ "$(d deleted '')" = 7 ] && ok || bad "deleted $(d deleted ''), want 7: $dout"
 [ "$(d held recent)" = 1 ] && [ "$(d held git-tracked)" = 1 ] && ok || bad "changed folders were not held: $dout"
-for p in "$D/swift/.build" "$D/with space;x/.build" "$D/xcode/DerivedData" "$D/pkg-clean/.build" "$D/pkg-detached/.build" "$J/bbbb2222/tmp/w/.build"; do [ ! -e "$p" ] && ok || bad "$p is still there"; done
+for p in "$D/swift/.build" "$D/with space;x/.build" "$D/xcode/DerivedData" "$D/pkg-clean/.build" "$D/pkg-detached/.build" "$D/pinned/.build" "$J/bbbb2222/tmp/w/.build"; do [ ! -e "$p" ] && ok || bad "$p is still there"; done
 for p in "$D/swift/Package.swift" "$D/make/.build" "$D/lean/.lake" "$D/node/node_modules" "$D/nomark/.build" "$D/notxcode/DerivedData" "$D/recent/.build" \
     "$D/packaged/.build/App.dmg" "$D/open/.build" "$D/linked/.build" "$D/cwd/.build" "$D/rel/.build" "$D/script/.build" "$D/config/.build" "$D/archive/old/.build" "$D/skipme/.build" "$D/tracked/.build" \
     "$D/notignored/.build" "$D/ignored/.build" "$D/brokengit/.build" "$D/nohead/.build" "$D/locked/.build" "$D/icase/.build" "$D/pkg-untracked/.build" "$D/pkg-commit/.build" "$D/pkg-stash/.build" "$D/pkg-broken/.build" "$D/pkg-filter/.build" "$D/pkg-hidden/.build" "$D/pkg-tagged/.build" "$D/pkg-noremote/.build" "$D/pkg-worktree/.build" "$D/outer/in/.build" "$D/parent/sub/.build" "$D/back\\slash/.build" "$D/symlink/.build" "$HOME/real/.build/debug/f" "$J/aaaa1111/tmp/w/.build"; do

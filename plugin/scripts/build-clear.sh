@@ -220,7 +220,7 @@ git_ro() { GIT_OPTIONAL_LOCKS=0 LC_ALL=C git -c core.fsmonitor=false -c core.hoo
 # whether a remote that is itself in the build folder, as SwiftPM keeps them, has more than
 # its own origin.
 unsaved_work() {
-  local out
+  local out from head
   # a damaged .git makes git answer for the repository around it
   out="$(git_ro -C "$1" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$out" ] && [ "$out" -ef "$1" ] || return 0
   # status would run a filter that the repository itself names
@@ -232,7 +232,13 @@ unsaved_work() {
   out="$(git_ro -C "$1" remote 2>/dev/null)" && [ -n "$out" ] || return 0
   [ -z "$(ls -A "$1/.git/worktrees" 2>/dev/null)" ] || return 0
   out="$(git_ro -C "$1" rev-list -n 1 --branches --not --remotes 2>/dev/null)" && [ -z "$out" ] || return 0
-  out="$(git_ro -C "$1" rev-list -n 1 HEAD --not --remotes --tags 2>/dev/null)" && [ -z "$out" ] || return 0
+  out="$(git_ro -C "$1" rev-list -n 1 HEAD --not --remotes --tags 2>/dev/null)" || return 0
+  [ -n "$out" ] || return 1
+  # SwiftPM updates its copy of the remote and checks out a commit from it, but leaves the
+  # remote branches of the package as they were. Ask that copy, when it is on this Mac.
+  from="$(git_ro -C "$1" remote get-url origin 2>/dev/null)" && [ -d "$from" ] || return 0
+  head="$(git_ro -C "$1" rev-parse -q --verify HEAD 2>/dev/null)" && [ -n "$head" ] || return 0
+  out="$(git_ro -C "$from" rev-list -n 1 "$head" --not --all 2>/dev/null)" && [ -z "$out" ] || return 0
   return 1
 }
 

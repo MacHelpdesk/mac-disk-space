@@ -10,8 +10,9 @@
 - skill 會改動東西的動作從三個變成四個，新的這一個同樣先確認。其他地方照舊不用 `rm -rf`。
 - 找哪裡、找什麼寫在 `build-folders.tsv`；個人的追加與排除寫在 `~/.config/mac-disk-space/build-folders.local.tsv`。
 - 候選清單多 14 個位置：Apple 容器的映像檔、Playwright 瀏覽器、Lean 與 Swift 工具鏈、mathlib 快取、Xcode 封存、iPhone 備份、Logic Pro 與 Muse Hub 音源、Epic Games、Claude Code 與 Codex 的資料、語音備忘錄、Mail。都不帶指令。
+- 裡面的套件有還沒 commit、沒推上去的內容時保留，路徑不分大小寫比對，清單或設定讀不到就停下來不刪。
 
-實測範圍：macOS 27.4 上 `scan` 跑過兩次，找到約 3400 個資料夾，775 個符合條件，量到約 620 GB，要 9 到 15 分鐘。`delete` 只在測試用的假家目錄驗過，還沒有刪過真的資料夾。
+實測範圍：macOS 27.4 上 `scan` 的早期版本完整跑過兩次（約 3400 個資料夾，775 個符合條件，量到約 620 GB，9 到 15 分鐘）；審查後加嚴的版本只跑到八成。`delete` 只在測試用的假家目錄驗過，還沒有刪過真的資料夾。
 
 ## 0.7.0 — 2027-01-01
 
