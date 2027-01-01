@@ -1,0 +1,11 @@
+# build-clear 找哪些資料夾、去哪裡找。tab 分隔五欄：類型、名稱或路徑、組別、旁邊必須有的檔案、說明。
+# 類型只有三種：root（去哪裡找）、folder（找什麼）、skip（不要看的路徑，只寫在個人清單）。
+# 組別只有三種：build、lean、node；每一組分開問。
+# 「旁邊必須有」用逗號分隔，有一個就算；in: 開頭代表在那個資料夾裡面。只看名稱不夠：同名的資料夾不一定是編譯產物。
+# 個人追加寫在 ~/.config/mac-disk-space/build-folders.local.tsv，格式相同。
+root	~/Developer			放程式專案的資料夾
+root	~/.claude/jobs			Claude Code 背景工作留下的副本；還沒結束的工作不動
+folder	.build	build	Package.swift,Makefile	Swift 套件的編譯產物；下次編譯會重建，下載過的相依套件也要重新下載
+folder	DerivedData	build	in:ModuleCache.noindex,in:Build	Xcode 的編譯產物；下次編譯會重建
+folder	.lake	lean	lakefile.lean,lakefile.toml,lean-toolchain	Lean 的編譯產物與下載的套件；重建可能很久，也需要網路
+folder	node_modules	node	package.json	Node.js 下載的套件；用 npm、pnpm 或 yarn 重新安裝，需要網路

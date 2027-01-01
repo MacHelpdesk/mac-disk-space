@@ -103,9 +103,9 @@ printf '%s\n' "$no" | grep '拒絕' | grep -qF '清理由主對話在使用者�
 
 # spec-example: disk-space-skill / rows of the table of things done directly
 direct="$(awk 'index($0, "### 直接做") == 1 { on = 1; next } on && /^### / { exit } on && /^\| [0-9]+ \|/ { print }' "$S")"
-[ "$(printf '%s\n' "$direct" | grep -c .)" = 5 ] && ok || bad "table of things done directly does not have 5 rows"
+[ "$(printf '%s\n' "$direct" | grep -c .)" = 6 ] && ok || bad "table of things done directly does not have 6 rows"
 printf '%s\n' "$direct" | sed -n 3p | grep -qF 'mac-disk-space:disk-space-measure' && ok || bad "row 3 of things done directly is not the dispatch"
-grep -q '^### 直接做.*只有這五件' "$S" && ok || bad "heading of things done directly does not say five"
+grep -q '^### 直接做.*只有這六件' "$S" && ok || bad "heading of things done directly does not say six"
 
 # the measuring step names the agent and the task list has one measuring task
 section '## Step 1' "$S" | grep -qF 'mac-disk-space:disk-space-measure' && ok || bad "Step 1 does not name the agent"
