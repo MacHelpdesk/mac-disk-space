@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 — 2027-01-01
+
+候選清單多四個位置（MacHelpdesk/mac-disk-space#27）。規格在 Spectra change `idd-27-container-candidates`。
+
+- Apple `container` 的停用容器，清理指令是 `container prune`。`acts-on` 查得出它會動到哪個資料夾。理由欄寫明：它刪除所有停用的容器，只留在容器裡的檔案與輸出會消失，能拿回的通常遠少於量到的大小。
+- Toontrack 的 Superior Drummer 與 EZdrummer 鼓庫，不帶指令。
+- Claude Code 背景工作的資料夾，種類 `personal`，不帶指令。
+
+實測範圍：`container prune` 在 macOS 27.4 手動跑過一次，只有一個測試容器。另一次逐一刪除 16 個停用容器時，量到 77 GB，可用空間多約 23 GB。還沒有由 skill 執行過。
+
 ## 0.6.0 — 2027-01-01
 
 清理的確認與回報照 Foresay（MacHelpdesk/mac-disk-space#24），與 mac-icloud-offload、mac-remote-offload 同一套做法。腳本與判定表沒有改。

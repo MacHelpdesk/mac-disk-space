@@ -13,6 +13,7 @@
 ~/Library/Developer/Xcode/DerivedData	build		Xcode 的編譯產物；下次編譯會重建，第一次會比較久
 ~/Library/Developer/CoreSimulator	build	xcrun simctl delete unavailable	iOS 模擬器；指令只刪除已不受目前 Xcode 支援的模擬器
 ~/Library/Developer/Xcode/iOS DeviceSupport	build		Xcode 連接實機時下載的除錯符號；再接上裝置時會重新下載
+~/Library/Application Support/com.apple.container/containers	build	container prune	Apple container 的容器；指令會刪除執行當下所有停用的容器，不分是誰建的，不刪映像檔與 volume。只留在容器裡的檔案與輸出會一起消失，要留的先複製出來。磁碟區塊大多與映像檔共用，能拿回的通常遠少於量到的大小，指令自己印的數字也會高估
 ~/Library/Containers/com.docker.docker	personal		Docker 的映像、容器與 volume；volume 裡可能有資料庫
 ~/Library/CloudStorage/Dropbox*	cloud-sync		Dropbox 的同步資料夾；本機刪除會同步刪除雲端，只能改成僅線上（disk-space.sh online-only 可以做）
 ~/Library/CloudStorage/OneDrive*	cloud-sync		OneDrive 的同步資料夾；本機刪除會同步刪除雲端，只能在 Finder 改成僅線上
@@ -22,5 +23,8 @@
 ~/Virtual Machines.localized	personal		VMware 虛擬機
 ~/Downloads	personal		下載資料夾；內容是使用者自己的
 ~/Movies	personal		影片
+~/.claude/jobs	personal		Claude Code 背景工作的資料夾；裡面有工作狀態，不要整個刪掉。大多是各工作留下的副本與編譯產物，也可能有只存在這裡的筆記或還沒推上去的修改
 ~/.Trash	personal		垃圾桶；清空後無法復原
+/Library/Application Support/Superior Drummer	download		Toontrack Superior Drummer 的鼓庫；可從原廠程式重新下載，但很大。刪除後，用到它的專案鼓軌沒有聲音
+/Library/Application Support/EZDrummer	download		Toontrack EZdrummer 的鼓庫；可從原廠程式重新下載。刪除後，用到它的專案鼓軌沒有聲音
 /Users/Shared/* Library	download		Native Instruments 等音源庫；可從原廠程式重新下載
