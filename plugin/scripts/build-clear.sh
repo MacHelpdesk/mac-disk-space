@@ -27,6 +27,7 @@
 #     archive or archived, and not on a skip line
 #   it is not cloud-synced
 #   git tracks nothing in it, and in a git repository git ignores it
+#   no git repository inside it holds changes, a stash or commits that no remote has
 #   it holds no packaged product (.dmg .pkg .mcpb .ipa .xcarchive)
 #   nothing in it changed in the last DAYS days
 #   no process of this account has a file in it open, and no link or setting listed in
@@ -38,6 +39,9 @@
 
 # shellcheck source=disk-space.sh
 . "$(dirname "$0")/disk-space.sh"
+
+# a repository named from outside would be asked instead of the folder's own
+unset ${!GIT_@}
 
 LIST="${BUILD_CLEAR_LIST:-$HERE/../data/build-folders.tsv}"
 LOCAL_LIST="${BUILD_CLEAR_LOCAL_LIST:-$HOME/.config/mac-disk-space/build-folders.local.tsv}"
@@ -52,7 +56,13 @@ ROOTS=(); SKIPS=(); FOLDER_NAME=(); FOLDER_GROUP=(); FOLDER_MARK=(); FOLDER_WHY=
 read_lists() {
   local f text line n type name group mark why bad=0 p
   for f in "$LIST" "$LOCAL_LIST"; do
-    if [ ! -e "$f" ] && [ ! -L "$f" ] && [ "$f" = "$LOCAL_LIST" ]; then continue; fi
+    if [ ! -e "$f" ] && [ ! -L "$f" ] && [ "$f" = "$LOCAL_LIST" ]; then
+      # missing, or inside a folder this account cannot search?
+      p="$(dirname "$f")"
+      while [ ! -d "$p" ] && [ ! -L "$p" ] && [ "$p" != / ] && [ "$p" != . ]; do p="$(dirname "$p")"; done
+      [ -x "$p" ] && continue
+      echo "$f: $p cannot be searched" >&2; return 2
+    fi
     text="$(cat < "$f" 2>/dev/null)" || { echo "$f: cannot be read" >&2; return 2; }
     n=0
     while IFS= read -r line; do
@@ -67,11 +77,13 @@ read_lists() {
       case "$type" in
         root|skip)
           case "$name" in '~/'?*) p="$HOME/${name#\~/}" ;; /?*) p="$name" ;; *) echo "$f:$n: $type needs a path that starts with ~/ or /" >&2; bad=1; continue ;; esac
+          case "$name" in *[*?[]*) echo "$f:$n: $type takes one path, no pattern" >&2; bad=1; continue ;; esac
           if [ "$type" = root ]; then ROOTS[${#ROOTS[@]}]="$p"; else SKIPS[${#SKIPS[@]}]="${p%/}"; fi ;;
         folder)
           case "$name" in ''|.|..|*/*|*[*?[]*) echo "$f:$n: not a folder name: $name" >&2; bad=1; continue ;; esac
           case "$group" in build|lean|node) ;; *) echo "$f:$n: unknown group: $group" >&2; bad=1; continue ;; esac
           case "$mark" in ''|,*|*,|*,,*|*/*|*[*?[]*) echo "$f:$n: needs the files that must be beside the folder" >&2; bad=1; continue ;; esac
+          case ",$mark," in *,in:,*) echo "$f:$n: in: needs a name" >&2; bad=1; continue ;; esac
           [ -n "$why" ] || { echo "$f:$n: empty reason" >&2; bad=1; continue; }
           n2=${#FOLDER_NAME[@]}
           FOLDER_NAME[$n2]="$name"; FOLDER_GROUP[$n2]="$group"; FOLDER_MARK[$n2]="$mark"; FOLDER_WHY[$n2]="$why" ;;
@@ -80,6 +92,7 @@ read_lists() {
     done < <(printf '%s\n' "$text")
   done
   [ "$bad" -eq 0 ] || return 2
+  for p in ${SKIPS[@]+"${SKIPS[@]}"}; do [ -e "$p" ] || echo "$p: a skip line names it, but it does not exist" >&2; done
   if [ "${#ROOTS[@]}" -eq 0 ] || [ "${#FOLDER_NAME[@]}" -eq 0 ]; then echo "the lists name no root or no folder" >&2; return 2; fi
 }
 
@@ -93,30 +106,83 @@ real_roots() {
     p="$(physical "$r")"
     case "$p" in "$home"/?*) ;; *) echo "$r: not inside the home folder; not searched" >&2; continue ;; esac
     [ "$p" -ef "$r" ] && [ "$(cloud_relation "$p")" = none ] || { echo "$r: cloud-synced, or where it leads cannot be told; not searched" >&2; continue; }
+    # the same place again, perhaps in other letter case, or a part of one
+    for r in ${REAL_ROOTS[@]+"${REAL_ROOTS[@]}"}; do has_ancestor "$p" "$r" && continue 2; done
     REAL_ROOTS[${#REAL_ROOTS[@]}]="$p"
   done
   return 0
 }
 
 # references: the links, small scripts and settings that may run something from a build
-# folder. Closed list; the settings of other projects are not on it. A setting this account cannot read is named on stderr.
+# folder. Closed list; the settings of other projects are not on it. Status 1 when one of
+# them cannot be read: what it names is then not known.
 references() {
-  local d l f
+  local d l f bad=0 links
   for d in "$HOME/bin" "$HOME/.local/bin" /usr/local/bin /opt/homebrew/bin; do
     [ -d "$d" ] || continue
-    for l in "$d"/*; do
-      if [ -L "$l" ]; then readlink "$l"; readlink -f "$l"
-      elif [ -f "$l" ] && [ -n "$(find "$l" -size -200 2>/dev/null)" ]; then cat < "$l"; fi
-    done
+    { [ -r "$d" ] && [ -x "$d" ]; } || { echo "$d: cannot be read" >&2; bad=1; continue; }
+    # all at once: these folders can hold hundreds, and this runs again during a deletion
+    links=()
+    for l in "$d"/*; do [ -L "$l" ] && links[${#links[@]}]="$l"; done
+    if [ "${#links[@]}" -gt 0 ]; then
+      readlink "${links[@]}" || bad=1
+      readlink -f "${links[@]}" 2>/dev/null   # fails for a link to nothing, which runs nothing
+    fi
+    find "$d" -maxdepth 1 -type f -size -200 -exec cat {} + || bad=1
+    echo
   done
-  for f in "$HOME/Library/LaunchAgents"/*.plist; do [ -f "$f" ] && plutil -convert xml1 -o - "$f" 2>/dev/null; done
+  for f in "$HOME/Library/LaunchAgents"/*.plist; do
+    [ -f "$f" ] || continue
+    # a file that is no property list is taken as it is
+    plutil -convert xml1 -o - "$f" 2>/dev/null || cat < "$f" || bad=1
+  done
   for f in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.codex/config.toml" \
       "$HOME/Library/Application Support/Claude/claude_desktop_config.json" \
       "$HOME/.zshrc" "$HOME/.zprofile" "$HOME/.zshenv" "$HOME/.bashrc" "$HOME/.bash_profile"; do
     [ -f "$f" ] || continue
-    cat < "$f" || echo "$f: cannot be read; what it names is not known" >&2
+    cat < "$f" || bad=1
+    echo
   done
-  return 0
+  return "$bad"
+}
+
+# job_ids FILE: the ids in what `claude agents --json` printed, one per line. Status 1
+# unless it is one JSON array in which every entry has an id; an interactive session has
+# none, and no job folder.
+job_ids() {
+  osascript -l JavaScript - "$1" <<'JS' 2>/dev/null
+function run(argv) {
+  ObjC.import("Foundation");
+  const text = ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(argv[0], $.NSUTF8StringEncoding, null));
+  const list = JSON.parse(text);
+  if (!Array.isArray(list)) throw new Error("no array");
+  const ids = ["#"];
+  for (const e of list) {
+    if (typeof e.id === "string" && e.id !== "") ids.push(e.id);
+    else if (e.kind !== "interactive") throw new Error("an entry without an id");
+    if (typeof e.sessionId === "string") ids.push(e.sessionId);
+  }
+  return ids.join("\n");
+}
+JS
+}
+
+# live_state: what uses a folder now, in $CTX: links and settings, open files, and the
+# background jobs that have not ended. Taken again during a deletion.
+LIVE_AT=0
+live_state() {
+  local st
+  references > "$CTX/refs" || { echo "the links and settings above could not be read, so what they use is not known" >&2; return 1; }
+  # UTF-8, because in the C locale lsof prints a name that is not ASCII as \x escapes. lsof
+  # exits 1 on any warning; above that it was stopped and its list is not whole.
+  LC_ALL=en_US.UTF-8 ${BUILD_CLEAR_LSOF:-lsof} -nP -w -u "$(id -u)" -Fn > "$CTX/lsof" 2>/dev/null; st=$?
+  [ "$st" -le 1 ] && LC_ALL=C sed -n 's/^n\//\//p' "$CTX/lsof" > "$CTX/open" && [ -s "$CTX/open" ] || { echo "the open files could not be listed" >&2; return 1; }
+  # Without an answer, no job folder is deleted.
+  if [ -d "$JOBS_DIR" ]; then
+    rm -f "$CTX/jobs"
+    run_limited 60 "$CTX/agents" ${BUILD_CLEAR_CLAUDE:-claude} agents --json && job_ids "$CTX/agents" > "$CTX/ids" && mv "$CTX/ids" "$CTX/jobs"
+  fi
+  LIVE_AT=$SECONDS
 }
 
 # context DAYS: what the checks compare against, in $CTX
@@ -124,24 +190,31 @@ context() {
   CTX="$TMPD/ctx"; mkdir "$CTX" || return 1
   printf '%s\n' "$1" > "$CTX/days"
   touch -t "$(date -v-"$1"d +%Y%m%d%H%M.%S)" "$CTX/since" || return 1
-  references > "$CTX/refs"
-  # open files, by the name the system knows them under. lsof exits 1 on any warning
-  ${BUILD_CLEAR_LSOF:-lsof} -nP -w -u "$(id -u)" -Fn 2>/dev/null | sed -n 's/^n\//\//p' | sort -u > "$CTX/open"
-  [ -s "$CTX/open" ] || { echo "the open files could not be listed" >&2; return 1; }
-  # Background jobs that have not ended. Without an answer, no job folder is deleted.
-  if [ -d "$JOBS_DIR" ]; then
-    run_limited 60 "$CTX/jobs" ${BUILD_CLEAR_CLAUDE:-claude} agents --json && grep -q '^ *\[' "$CTX/jobs" || rm -f "$CTX/jobs"
-  fi
+  live_state
 }
 
 git_ro() { GIT_OPTIONAL_LOCKS=0 LC_ALL=C git -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"; }
 
+# unsaved_work REPO: a git repository inside a build folder holds something that is nowhere
+# else: a changed or new file, a stash, or a commit no remote branch or tag has. Packages
+# are repositories too, so only this keeps a folder. Also when git cannot tell.
+unsaved_work() {
+  local out
+  out="$(git_ro -C "$1" status --porcelain --ignore-submodules=none 2>/dev/null)" && [ -z "$out" ] || return 0
+  git_ro -C "$1" rev-parse -q --verify refs/stash >/dev/null 2>&1 && return 0
+  out="$(git_ro -C "$1" log -1 --format=%H HEAD --branches --not --remotes --tags 2>/dev/null)" && [ -z "$out" ] || return 0
+  return 1
+}
+
 # check PATH: set WHY to empty when PATH may be deleted, else to the reason it is left
-# alone; GROUP is the group of its name. Cheap checks first.
+# alone; GROUP is the group of its name. With REFRESH
+# set, the open files and the jobs are listed again when that was 5 s or longer ago.
+REFRESH=""
 check() {
   local p="$1" dir name i m hit root job out rel
   WHY=""; GROUP=""
-  case "$p" in *[[:cntrl:]]*) WHY=odd-name; return ;; esac
+  # lsof escapes a backslash, so a path that holds one could not be looked up there
+  case "$p" in *[[:cntrl:]\\]*) WHY=odd-name; return ;; esac
   dir="${p%/*}"; name="${p##*/}"
   { [ -d "$p" ] && [ ! -L "$p" ]; } || { WHY=gone; return; }
   [ "$(physical "$p")" = "$p" ] || { WHY=outside; return; }
@@ -149,47 +222,71 @@ check() {
   for root in "${REAL_ROOTS[@]}"; do case "$p" in "$root"/*) hit=1 ;; esac; done
   [ -n "$hit" ] || { WHY=outside; return; }
   case "$(lower "$p/")" in */archive/*|*/archived/*) WHY=skipped; return ;; esac
+  # the disk ignores case; a folder that holds a skipped one is left alone too
+  hit="$(lower "$p/")"
   for m in ${SKIPS[@]+"${SKIPS[@]}"}; do
-    for out in "$m" "$(physical "$m")"; do [ -n "$out" ] && case "$p/" in "$out"/*) WHY=skipped; return ;; esac; done
+    for out in "$m" "$(physical "$m")"; do
+      [ -n "$out" ] || continue
+      out="$(lower "${out%/}/")"
+      case "$hit" in "$out"*) WHY=skipped; return ;; esac
+      case "$out" in "$hit"*) WHY=skipped; return ;; esac
+    done
   done
   hit=""
   for ((i = 0; i < ${#FOLDER_NAME[@]}; i++)); do
     [ "${FOLDER_NAME[$i]}" = "$name" ] || continue
-    GROUP="${FOLDER_GROUP[$i]}"
     IFS=',' read -r -a marks <<< "${FOLDER_MARK[$i]}"
     for m in "${marks[@]}"; do
-      case "$m" in in:*) [ -e "$p/${m#in:}" ] && hit=1 ;; *) [ -f "$dir/$m" ] && hit=1 ;; esac
+      case "$m" in in:*) [ -e "$p/${m#in:}" ] ;; *) [ -f "$dir/$m" ] ;; esac && { hit=1; GROUP="${FOLDER_GROUP[$i]}"; }
     done
   done
   [ -n "$hit" ] || { WHY=no-project-file; return; }
   [ "$(cloud_relation "$p")" = none ] || { WHY=cloud; return; }
-  case "$p" in
-    "$(physical "$JOBS_DIR")"/*)
-      job="${p#"$(physical "$JOBS_DIR")"/}"; job="${job%%/*}"
-      [ -f "$CTX/jobs" ] || { WHY=job-unknown; return; }
-      grep -qF -- "$job" "$CTX/jobs" && { WHY=job-open; return; } ;;
-  esac
   if out="$(git_ro -C "$dir" rev-parse --is-inside-work-tree 2>&1)"; then
     [ "$out" = true ] || { WHY=git-unknown; return; }
-    out="$(git_ro -C "$dir" ls-files -- "./$name" 2>/dev/null)" || { WHY=git-unknown; return; }
+    out="$(git_ro -C "$dir" ls-files -- ":(icase,literal)$name" 2>/dev/null)" || { WHY=git-unknown; return; }
     [ -z "$out" ] || { WHY=git-tracked; return; }
     git_ro -C "$dir" check-ignore -q -- "./$name" 2>/dev/null || { WHY=git-not-ignored; return; }
   else
     case "$out" in "fatal: not a git repository (or any "*) ;; *) WHY=git-unknown; return ;; esac
+    # git says the same of a repository that is damaged or cannot be read
+    m="$dir"
+    while :; do
+      { [ -x "${m:-/}" ] && [ ! -e "$m/.git" ] && [ ! -L "$m/.git" ]; } || { WHY=git-unknown; return; }
+      [ -n "$m" ] || break
+      m="${m%/*}"
+    done
+  fi
+  # One walk for three questions. The first packaged product or recent file ends it; before
+  # that it names the git repositories inside. -newerBm: made here after that moment, for
+  # copies that keep an old date.
+  out="$(mktemp "$CTX/walk.XXXXXX")" || { WHY=unreadable; return; }
+  find -x "$p" \( -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.mcpb' -o -iname '*.ipa' -o -iname '*.xcarchive' \
+    -o \( ! -name .git \( -newer "$CTX/since" -o -newerBm "$CTX/since" \) \) \) -print0 -quit -o -name .git -print0 > "$out" 2>/dev/null || WHY=unreadable
+  while [ -z "$WHY" ] && IFS= read -r -d '' m; do
+    case "$(lower "$m")" in
+      */.git) unsaved_work "${m%/*}" && WHY=unsaved-work ;;
+      *.dmg|*.pkg|*.mcpb|*.ipa|*.xcarchive) WHY=packaged ;;
+      *) WHY=recent ;;
+    esac
+  done < "$out"
+  rm -f "$out"
+  [ -z "$WHY" ] || return
+  # Last, right before a deletion: what is in use now. The walk above can take a while.
+  if [ -n "$REFRESH" ] && [ $((SECONDS - LIVE_AT)) -ge "${BUILD_CLEAR_REFRESH:-5}" ]; then live_state 2>/dev/null || { WHY=in-use-unknown; return; }; fi
+  m="$(lower "$(physical "$JOBS_DIR")")"; out="$(lower "$p")"
+  if [ -n "$m" ]; then
+    case "$out" in
+      "$m"/*)
+        job="${out#"$m"/}"; job="${job%%/*}"
+        [ -f "$CTX/jobs" ] || { WHY=job-unknown; return; }
+        grep -qiF -- "$job" "$CTX/jobs" && { WHY=job-open; return; } ;;
+    esac
   fi
   # without a / at the end: a process may have the folder itself as its working directory
-  grep -qF -- "$p" "$CTX/open" && { WHY=in-use; return; }
+  grep -aqiF -- "$p" "$CTX/open" && { WHY=in-use; return; }
   rel="${p#"$(physical "$HOME")"/}"
   for m in "$p" "$HOME/$rel" "~/$rel" "\$HOME/$rel" "\${HOME}/$rel"; do grep -aqiF -- "$m" "$CTX/refs" && { WHY=in-use; return; }; done
-  # One walk for both questions; the first hit decides the reason.
-  # -newerBm: made here after that moment, for copies that keep an old date
-  out="$(find -x "$p" \( -iname '*.dmg' -o -iname '*.pkg' -o -iname '*.mcpb' -o -iname '*.ipa' -o -iname '*.xcarchive' \
-    -o -newer "$CTX/since" -o -newerBm "$CTX/since" \) -print -quit 2>/dev/null)" || { WHY=unreadable; return; }
-  case "$(lower "$out")" in
-    '') ;;
-    *.dmg|*.pkg|*.mcpb|*.ipa|*.xcarchive) WHY=packaged ;;
-    *) WHY=recent ;;
-  esac
 }
 
 # stop_walks: the walks run in the background, so a scan stopped from outside ends them
@@ -229,7 +326,8 @@ scan() {
   done
   for i in ${WALKS[@]+"${WALKS[@]}"}; do wait "$i" || echo "some folders could not be searched; the result may be incomplete" >&2; done
   WALKS=()
-  cat /dev/null "$CTX"/found.[0-9]* > "$CTX/found" 2>/dev/null
+  # one root may lie in another
+  cat /dev/null "$CTX"/found.[0-9]* 2>/dev/null | LC_ALL=C sort -zu > "$CTX/found"
   if [ -s "$CTX/found" ]; then
     xargs -0 -n 20 -P 6 /bin/bash "$0" _worker "$CTX" < "$CTX/found" &
     CURRENT_PID=$!
@@ -263,17 +361,25 @@ open_plan() {
   IFS="$TAB" read -r magic P_GROUP P_DAYS made < "$1"
   [ "$magic" = "$PLAN_MAGIC" ] || { echo "$1: not a plan" >&2; return 64; }
   case "$P_GROUP" in build|lean|node) ;; *) echo "$1: unknown group" >&2; return 64 ;; esac
-  case "$P_DAYS$made" in *[!0-9]*|'') echo "$1: not a plan" >&2; return 64 ;; esac
+  case "$P_DAYS" in ''|0*|?????*) echo "$1: not a plan" >&2; return 64 ;; esac
+  case "$made" in ''|0*|?????????????*) echo "$1: not a plan" >&2; return 64 ;; esac
+  case "$P_DAYS$made" in *[!0-9]*) echo "$1: not a plan" >&2; return 64 ;; esac
   now="$(date +%s)"
   [ $((now - made)) -ge 0 ] && [ $((now - made)) -le $((PLAN_HOURS * 3600)) ] || { echo "$1: older than $PLAN_HOURS hours; scan again" >&2; return 64; }
+  # every other line: a size and an absolute path. The size is used in arithmetic.
+  LC_ALL=C awk -F'\t' 'NR > 1 && !(NF == 2 && $1 ~ /^[0-9]+$/ && length($1) < 16 && $2 ~ /^\//) { bad = 1 } END { exit bad }' "$1" || { echo "$1: not a plan" >&2; return 64; }
 }
 
 free_gb() { df -k /System/Volumes/Data 2>/dev/null | awk -v g="$GB" 'NR == 2 { printf "%d", $4 * 1024 / g }'; }
 
 # delete_report: what was done so far, also when the run is stopped
 DELETED=0
+DELETING=""
 delete_report() {
   ON_STOP=""
+  if [ -n "$DELETING" ]; then
+    if [ -e "$DELETING" ] || [ -L "$DELETING" ]; then printf 'failed\t%q\n' "$DELETING"; else DELETED=$((DELETED + 1)); fi
+  fi
   printf 'deleted\t%s\n' "$DELETED"
   sort "$TMPD/held" | uniq -c | awk '{ printf "held\t%s\t%d\n", $2, $1 }'
   printf 'free_gb_after\t%s\n' "$(free_gb)"
@@ -281,22 +387,26 @@ delete_report() {
 
 delete_plan() {
   local line p failed=0
-  open_plan "$1" || return $?
-  cp "$1" "$TMPD/plan" || return 1
+  # checked and used from a copy, so that it cannot change in between
+  { [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && cp "$1" "$TMPD/plan"; } || { echo "$1: not a plan of this account" >&2; return 64; }
+  open_plan "$TMPD/plan" || return $?
   read_lists || return 2
   real_roots
   context "$P_DAYS" || return 2
   printf 'free_gb_before\t%s\n' "$(free_gb)"
   : > "$TMPD/held"
   ON_STOP=delete_report
+  REFRESH=1
   while IFS= read -r line; do
     p="${line#*"$TAB"}"
     check "$p"
     [ -z "$WHY" ] && [ "$GROUP" != "$P_GROUP" ] && WHY=other-group
     if [ -n "$WHY" ]; then printf '%s\n' "$WHY" >> "$TMPD/held"; continue; fi
     # -x: never into another volume mounted inside
+    DELETING="$p"
     /bin/rm -rfx -- "$p" 2>/dev/null
     if [ -e "$p" ] || [ -L "$p" ]; then failed=$((failed + 1)); printf 'failed\t%q\n' "$p"; else DELETED=$((DELETED + 1)); fi
+    DELETING=""
   done < <(tail -n +2 "$TMPD/plan")
   delete_report
   [ "$failed" -eq 0 ] || return 2
@@ -315,7 +425,7 @@ case "${1:-}" in
     open_plan "$2" || exit $?
     tail -n +2 "$2" | while IFS= read -r line; do
       p="${line#*"$TAB"}"; if is_unsafe "$p"; then p="$(printf '%q' "$p")"; fi
-      printf '%s\t%s\n' "$((${line%%"$TAB"*} / 1000))" "$p"
+      printf '%s\t%s\n' "$((10#${line%%"$TAB"*} / 1000))" "$p"
     done ;;
   delete) [ "$#" -eq 2 ] || usage; tmpdir; delete_plan "$2"; exit $? ;;
   validate) read_lists && echo "build folder lists are valid" ;;

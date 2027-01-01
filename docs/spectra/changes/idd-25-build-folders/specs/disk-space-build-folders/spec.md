@@ -2,7 +2,7 @@
 
 ### Requirement: Which build folders may be deleted
 
-`build-clear.sh` SHALL treat a folder as deletable only when all of these hold, and SHALL leave it alone when one of them cannot be told: its name is on the list and the file that makes it is beside it (or inside it, for a marker written `in:`); it is a real folder inside a root and not a symlink, not below a folder named `archive` or `archived`, and not on a `skip` line; it is not in a cloud-synced folder; git tracks no file in it and, inside a git repository, ignores it; it holds no packaged product (`.dmg`, `.pkg`, `.mcpb`, `.ipa`, `.xcarchive`); nothing in it changed in the last 7 days, or the number of days given; no process of the account has a file in it open and no listed link or setting names it; and, inside `~/.claude/jobs`, `claude agents --json` does not list its job.
+`build-clear.sh` SHALL treat a folder as deletable only when all of these hold, and SHALL leave it alone when one of them cannot be told: its name is on the list and the file that makes it is beside it (or inside it, for a marker written `in:`); it is a real folder inside a root and not a symlink, not below a folder named `archive` or `archived`, and not on a `skip` line; it is not in a cloud-synced folder; git tracks no file in it and, inside a git repository, ignores it; no git repository inside it holds changes, a stash, or commits that no remote branch or tag has; it holds no packaged product (`.dmg`, `.pkg`, `.mcpb`, `.ipa`, `.xcarchive`); nothing in it changed in the last 7 days, or the number of days given; no process of the account has a file in it open and no listed link or setting names it; and, inside `~/.claude/jobs`, `claude agents --json` does not list its job.
 
 #### Scenario: Unfinished jobs cannot be listed
 
@@ -18,6 +18,7 @@
 | `.build` with a file changed yesterday | `recent` |
 | `.build` that `~/bin/tool` links into | `in-use` |
 | `.build` with a tracked file | `git-tracked` |
+| `.build` whose checkout has a commit that was never pushed | `unsaved-work` |
 | `.lake` beside `lakefile.toml` | planned in `lean` |
 
 ### Requirement: Build folders are deleted from a plan

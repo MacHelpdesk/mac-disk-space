@@ -31,7 +31,7 @@ proj() { mkdir -p "$1/$2/debug"; [ -n "$3" ] && echo x > "$1/$3"; echo data > "$
 run() { /bin/bash "$TOOL" "$@"; }
 
 build_world() {
-  rm -rf "$D" "$J"; mkdir -p "$D" "$J"
+  [ -d "$D/locked" ] && chmod 700 "$D/locked/.git"; rm -rf "$D" "$J"; mkdir -p "$D" "$J"
   proj "$D/swift" .build Package.swift
   proj "$D/with space;x" .build Package.swift
   proj "$D/make" .build Makefile
@@ -56,6 +56,19 @@ build_world() {
   proj "$D/ignored" .build Package.swift; (cd "$D/ignored" && git init -q . && echo .build > .gitignore)
   proj "$D/brokengit" .build Package.swift; echo "gitdir: /nowhere/x" > "$D/brokengit/.git"
   mkdir -p "$D/symlink" "$HOME/real/.build/debug"; echo x > "$D/symlink/Package.swift"; echo keep > "$HOME/real/.build/debug/f"; ln -s "$HOME/real/.build" "$D/symlink/.build"
+  # a damaged repository, one that cannot be read, and one whose index has other letter case
+  proj "$D/nohead" .build Package.swift; (cd "$D/nohead" && git init -q . && rm .git/HEAD)
+  proj "$D/locked" .build Package.swift; (cd "$D/locked" && git init -q . && echo .build > .gitignore && chmod 000 .git)
+  proj "$D/icase" .build Package.swift; (cd "$D/icase" && git init -q . && echo .build > .gitignore && git update-index --add --cacheinfo "100644,$(echo k | git hash-object -w --stdin),.Build/k")
+  # packages are repositories: a clean one goes, one that holds work of its own stays
+  git init -q "$TMPD/pkg.src"; (cd "$TMPD/pkg.src" && echo a > a && git add a && git commit -qm a)
+  for n in clean untracked commit stash; do
+    proj "$D/pkg-$n" .build Package.swift; git clone -q "$TMPD/pkg.src" "$D/pkg-$n/.build/checkouts" 2>/dev/null
+    (cd "$D/pkg-$n/.build/checkouts" && case "$n" in untracked) echo w > w ;; commit) git commit -q --allow-empty -m mine ;; stash) echo b > a; git stash -q ;; esac)
+    age "$D/pkg-$n/.build"
+  done
+  rm -rf "$TMPD/pkg.src"
+  proj "$D/back\\slash" .build Package.swift
   proj "$J/aaaa1111/tmp/w" .build Package.swift
   proj "$J/bbbb2222/tmp/w" .build Package.swift
   printf 'skip\t~/Developer/skipme\t\t\t\n' > "$HOME/.config/mac-disk-space/build-folders.local.tsv"
@@ -71,9 +84,9 @@ out="$(run scan)"; rc=$?
 [ "$rc" -eq 0 ] && ok || bad "scan exits $rc: $out"
 [ "$(find "$HOME" | sort | shasum)" = "$before" ] && ok || bad "scan changed something"
 field() { printf '%s\n' "$out" | awk -F'\t' -v a="$1" -v b="$2" -v n="$3" '$1 == a && $2 == b { print $n }'; }
-[ "$(field group build 3)" = 6 ] && ok || bad "build plan has $(field group build 3) folders, want 6: $out"
+[ "$(field group build 3)" = 7 ] && ok || bad "build plan has $(field group build 3) folders, want 7: $out"
 [ "$(field group lean 3)" = 1 ] && [ "$(field group node 3)" = 1 ] && ok || bad "lean or node is not a group of its own"
-for w in "no-project-file 2" "recent 1" "packaged 1" "in-use 6" "skipped 1" "git-tracked 1" "git-not-ignored 1" "git-unknown 1" "job-open 1"; do
+for w in "no-project-file 2" "recent 1" "packaged 1" "in-use 6" "skipped 1" "git-tracked 2" "git-not-ignored 1" "git-unknown 3" "unsaved-work 3" "odd-name 1" "job-open 1"; do
   set -- $w; [ "$(field held "$1" 3)" = "$2" ] && ok || bad "held $1: $(field held "$1" 3), want $2"
 done
 printf '%s\n' "$out" | grep -q "^reason${T}lean${T}.lake${T}" && ok || bad "no reason for .lake"
@@ -89,12 +102,12 @@ echo new > "$D/make/.build/debug/again.o"
 dout="$(run delete "$plan")"; rc=$?
 [ "$rc" -eq 0 ] && ok || bad "delete exits $rc: $dout"
 d() { printf '%s\n' "$dout" | awk -F'\t' -v a="$1" -v b="$2" '$1 == a && (b == "" || $2 == b) { print $NF }'; }
-[ "$(d deleted '')" = 4 ] && ok || bad "deleted $(d deleted ''), want 4: $dout"
+[ "$(d deleted '')" = 5 ] && ok || bad "deleted $(d deleted ''), want 5: $dout"
 [ "$(d held recent)" = 1 ] && [ "$(d held git-tracked)" = 1 ] && ok || bad "changed folders were not held: $dout"
-for p in "$D/swift/.build" "$D/with space;x/.build" "$D/xcode/DerivedData" "$J/bbbb2222/tmp/w/.build"; do [ ! -e "$p" ] && ok || bad "$p is still there"; done
+for p in "$D/swift/.build" "$D/with space;x/.build" "$D/xcode/DerivedData" "$D/pkg-clean/.build" "$J/bbbb2222/tmp/w/.build"; do [ ! -e "$p" ] && ok || bad "$p is still there"; done
 for p in "$D/swift/Package.swift" "$D/make/.build" "$D/lean/.lake" "$D/node/node_modules" "$D/nomark/.build" "$D/notxcode/DerivedData" "$D/recent/.build" \
     "$D/packaged/.build/App.dmg" "$D/open/.build" "$D/linked/.build" "$D/cwd/.build" "$D/rel/.build" "$D/script/.build" "$D/config/.build" "$D/archive/old/.build" "$D/skipme/.build" "$D/tracked/.build" \
-    "$D/notignored/.build" "$D/ignored/.build" "$D/brokengit/.build" "$D/symlink/.build" "$HOME/real/.build/debug/f" "$J/aaaa1111/tmp/w/.build"; do
+    "$D/notignored/.build" "$D/ignored/.build" "$D/brokengit/.build" "$D/nohead/.build" "$D/locked/.build" "$D/icase/.build" "$D/pkg-untracked/.build" "$D/pkg-commit/.build" "$D/pkg-stash/.build" "$D/back\\slash/.build" "$D/symlink/.build" "$HOME/real/.build/debug/f" "$J/aaaa1111/tmp/w/.build"; do
   [ -e "$p" ] && ok || bad "$p was deleted"
 done
 printf '%s\n' "$dout" | grep -q "^free_gb_before$T" && printf '%s\n' "$dout" | grep -q "^free_gb_after$T" && ok || bad "no free space before and after"
@@ -107,10 +120,19 @@ build_world; plan="$(run scan | awk -F'\t' '$1 == "group" && $2 == "build" { pri
 refused() { run delete "$1" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "$2 was not refused"; }
 printf 'hello\n' > "$TMPD/x.plan"; refused "$TMPD/x.plan" "a file that is no plan"
 refused "$TMPD/none" "a missing plan"
+awk -F'\t' 'BEGIN { OFS = FS } NR == 1 { $3 = 0 } { print }' "$plan" > "$TMPD/zero.plan"; refused "$TMPD/zero.plan" "a plan that keeps nothing recent"
+# a repository named in the environment is not asked
+git init -q "$TMPD/other"; out="$(GIT_DIR="$TMPD/other/.git" run scan)"
+[ "$(field held git-tracked 3)" = 2 ] && [ "$(field held git-unknown 3)" = 3 ] && ok || bad "GIT_DIR changes the answer: $out"
 ln -s "$plan" "$TMPD/l.plan"; refused "$TMPD/l.plan" "a link to a plan"
 awk -F'\t' 'BEGIN { OFS = FS } NR == 1 { $4 = $4 - 90000 } { print }' "$plan" > "$TMPD/old.plan"; refused "$TMPD/old.plan" "a plan of yesterday"
+for l in "1$T" "x[\$(touch $TMPD/ran)]$T$D/swift/.build" "$T$D/swift/.build" "1${T}swift/.build" "1$T$D/swift/.build${T}x"; do
+  { head -1 "$plan"; printf '%s\n' "$l"; } > "$TMPD/bad.plan"; refused "$TMPD/bad.plan" "a plan with the line $l"
+  run show "$TMPD/bad.plan" >/dev/null 2>&1; [ $? -eq 64 ] && ok || bad "show accepts the line $l"
+done
+[ ! -e "$TMPD/ran" ] && ok || bad "a plan ran a command"
 mkdir -p "$HOME/Documents/p/.build" "$HOME/Library/CloudStorage/Dropbox/p/.build"; echo x > "$HOME/Documents/p/Package.swift"; echo x > "$HOME/Library/CloudStorage/Dropbox/p/Package.swift"
-{ head -1 "$plan"; for p in "$HOME/Documents/p/.build" "$HOME/Library/CloudStorage/Dropbox/p/.build" "$HOME" / "$D" "$D/swift" "$D/swift/../swift/.build" "$D/symlink/.build" "$D/node/node_modules" "$D/recent/.build" ""; do printf '1\t%s\n' "$p"; done; } > "$TMPD/edited.plan"
+{ head -1 "$plan"; for p in "$HOME/Documents/p/.build" "$HOME/Library/CloudStorage/Dropbox/p/.build" "$HOME" / "$D" "$D/swift" "$D/swift/../swift/.build" "$D/symlink/.build" "$D/node/node_modules" "$D/recent/.build"; do printf '1\t%s\n' "$p"; done; } > "$TMPD/edited.plan"
 e="$(run delete "$TMPD/edited.plan")"
 printf '%s\n' "$e" | grep -q "^deleted${T}0$" && ok || bad "an edited plan deleted something: $e"
 for p in "$HOME/Documents/p/.build" "$HOME/Library/CloudStorage/Dropbox/p/.build" "$D/swift/.build" "$D/node/node_modules" "$HOME/real/.build/debug/f"; do [ -e "$p" ] && ok || bad "an edited plan deleted $p"; done
@@ -119,8 +141,33 @@ for p in "$HOME/Documents/p/.build" "$HOME/Library/CloudStorage/Dropbox/p/.build
 BUILD_CLEAR_CLAUDE="$TMPD/stub/none" run scan | grep -q "^held${T}job-unknown${T}2$" && ok || bad "jobs are planned although the unfinished ones are not known"
 BUILD_CLEAR_LSOF=/usr/bin/false run scan >/dev/null 2>&1; [ $? -eq 2 ] && ok || bad "scan goes on without the open files"
 BUILD_CLEAR_LSOF=/usr/bin/false run delete "$plan" >/dev/null 2>&1; [ $? -eq 2 ] && [ -e "$D/swift/.build" ] && ok || bad "delete goes on without the open files"
+chmod 000 "$HOME/.claude.json"; run scan >/dev/null 2>&1; a=$?; run delete "$plan" >/dev/null 2>&1; b=$?; chmod 600 "$HOME/.claude.json"
+[ "$a$b" = 22 ] && [ -e "$D/swift/.build" ] && ok || bad "an unreadable setting is passed over ($a $b)"
 L="$HOME/.config/mac-disk-space/build-folders.local.tsv"
-for l in "skip${T}Developer${T}${T}${T}" "skip${T}~/x" "folder${T}src/x${T}build${T}a${T}b" "folder${T}*${T}build${T}a${T}b" "folder${T}x${T}other${T}a${T}b" "folder${T}x${T}build${T}${T}b" "folder${T}x${T}build${T}a${T}" "keep${T}~/x${T}${T}${T}"; do
+chmod 000 "$HOME/.config/mac-disk-space"; run scan >/dev/null 2>&1; a=$?; run delete "$plan" >/dev/null 2>&1; b=$?; chmod 700 "$HOME/.config/mac-disk-space"
+[ "$a$b" = 22 ] && [ -e "$D/skipme/.build" ] && ok || bad "a list in a folder that cannot be searched is passed over ($a $b)"
+planned() { run scan 2>/dev/null | awk -F'\t' '$1 == "group" && $2 == "build" { print $5 }' | { read -r f; run show "$f"; }; }
+# a skip line in other letter case, and one for something inside a build folder
+printf 'root\t~/developer\t\t\t\nskip\t~/developer/SWIFT\t\t\t\nskip\t~/Developer/make/.build/debug\t\t\t\n' > "$L"
+planned > "$TMPD/p"; grep -qE "/(swift|make)/" "$TMPD/p" && bad "a skip line is passed over: $(cat "$TMPD/p")" || ok
+[ "$(sort "$TMPD/p" | uniq -d | wc -l)" -eq 0 ] && ! grep -q "/developer/" "$TMPD/p" && ok || bad "a root in other letter case is searched again"
+# a name that is not ASCII, listed by the real lsof in a C locale
+rm "$L"; proj "$D/中文 專案" .build Package.swift; exec 7< "$D/中文 專案/.build/debug/out.o"
+LC_ALL=C BUILD_CLEAR_LSOF=lsof run scan 2>/dev/null > "$TMPD/s"; exec 7<&-
+[ "$(awk -F'\t' '$1 == "held" && $2 == "in-use" { print $3 }' "$TMPD/s")" = 5 ] && ok || bad "an open file with a Chinese path is not seen: $(cat "$TMPD/s")"
+# opened after the deletion began: the open files are listed again
+build_world; plan="$(run scan | awk -F'\t' '$1 == "group" && $2 == "build" { print $5 }')"
+printf '#!/bin/bash\necho x >> "%s"\necho n/dev/null\n[ "$(wc -l < "%s")" -lt 2 ] || echo "n%s/swift/.build/debug/x"\n' "$TMPD/calls" "$TMPD/calls" "$D" > "$TMPD/stub/lsof2"
+chmod +x "$TMPD/stub/lsof2"
+BUILD_CLEAR_LSOF="$TMPD/stub/lsof2" BUILD_CLEAR_REFRESH=0 run delete "$plan" >/dev/null 2>&1
+[ "$(wc -l < "$TMPD/calls")" -gt 2 ] && [ -e "$D/swift/.build" ] && ok || bad "a folder opened after the deletion began was deleted"
+# what claude answers when it is not one whole list
+for j in '' '{"id": "x"}' '[{"id": "x"' '[2027-01-01] error' '[{"name": "x", "kind": "background"}]'; do
+  printf '#!/bin/bash\nprintf %%s %q\n' "$j" > "$TMPD/stub/claude2"; chmod +x "$TMPD/stub/claude2"
+  BUILD_CLEAR_CLAUDE="$TMPD/stub/claude2" run scan | grep -q "^held${T}job-unknown${T}1$" && ok || bad "the answer '$j' is taken for a list of jobs"
+done
+build_world; plan="$(run scan | awk -F'\t' '$1 == "group" && $2 == "build" { print $5 }')"
+for l in "skip${T}Developer${T}${T}${T}" "skip${T}~/x" "folder${T}src/x${T}build${T}a${T}b" "folder${T}*${T}build${T}a${T}b" "skip${T}~/Pr*${T}${T}${T}" "folder${T}x${T}build${T}in:${T}b" "folder${T}x${T}other${T}a${T}b" "folder${T}x${T}build${T}${T}b" "folder${T}x${T}build${T}a${T}" "keep${T}~/x${T}${T}${T}"; do
   printf '%s\n' "$l" > "$L"; run scan >/dev/null 2>&1; a=$?; run delete "$plan" >/dev/null 2>&1; b=$?
   run validate >/dev/null 2>&1; c=$?
   [ "$a$b" = 22 ] && [ "$c" -ne 0 ] && ok || bad "a malformed line was accepted ($a $b $c): $l"
@@ -147,6 +194,8 @@ kill "$i"; wait "$i"; rc=$?
 [ "$rc" -eq 143 ] && ok || bad "a stopped run exits $rc"
 left="$(ls -d "$D"/many*/.build | wc -l)"; n="$(sed -n "s/^deleted$T//p" "$TMPD/stopped")"
 [ "$left" -gt 0 ] && [ "${n:-0}" -gt 0 ] && ok || bad "a stopped run does not report: left $left, $(cat "$TMPD/stopped")"
+# without the folder of background jobs the others are still found
+mv "$J" "$J.away"; planned | grep -q "/swift/" && ok || bad "nothing is found without ~/.claude/jobs"; mv "$J.away" "$J"
 # a folder that cannot be deleted is reported
 chmod u-w "$D/swift/.build/debug"; plan="$(run scan | awk -F'\t' '$1 == "group" && $2 == "build" { print $5 }')"
 e="$(run delete "$plan")"; rc=$?; [ "$rc" -eq 2 ] && printf '%s\n' "$e" | grep -q "^failed$T$D/swift/.build" && ok || bad "a failed deletion is not reported ($rc): $e"
