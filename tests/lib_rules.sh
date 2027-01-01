@@ -11,6 +11,7 @@ between() { awk -v s="$2" -v e="$3" 'on && index($0, e) == 1 { exit } !on && ind
 rule() {
   case "$1" in
     skill-tasks)      between "$RULES_S" '## Step 0' '## ' ;;
+    skill-confirmation) between "$RULES_S" '## 確認協定' '## ' ;;
     skill-boundaries) between "$RULES_S" '## 行為界線' '## ' ;;
     skill-measuring)  between "$RULES_S" '## Step 1' '## ' ;;
     skill-table)      between "$RULES_S" '## Step 2' '## ' ;;
@@ -21,4 +22,4 @@ rule() {
     *) return 64 ;;
   esac
 }
-RULE_NAMES="skill-tasks skill-boundaries skill-measuring skill-table skill-handling skill-evidence readme-evidence agent-definition"
+RULE_NAMES="skill-tasks skill-confirmation skill-boundaries skill-measuring skill-table skill-handling skill-evidence readme-evidence agent-definition"

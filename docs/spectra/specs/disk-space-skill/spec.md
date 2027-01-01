@@ -462,3 +462,27 @@ The skill SHALL NOT look up, clean or make online-only a merged row. When the us
 | 2 | anything | show the error, say the result is incomplete, list what was printed |
 | 3 | nothing | say the pattern is not in the list, handle nothing |
 | other | anything | show the error, handle nothing |
+
+---
+### Requirement: Confirmation and report follow Foresay
+
+The skill SHALL decide whether to confirm by whether an action can be undone, not by its size. Exactly three actions change the user's data, and all of them SHALL take the confirm branch: a cleaning command, `online-only`, and deleting local snapshots. No request SHALL count as its own confirmation. Before acting the skill SHALL show the fixed confirmation format, which states each action, the scope, the named rows that will not run, what cannot be undone, and the residue (what the skill could not verify). After acting it SHALL show the fixed report format, which states the actual result, what was not done, how to undo each action or that it cannot be undone, and the same residue. The residue SHALL NOT be omitted or written as none because the script's checks passed. A condition or purpose the user stated that the actions do not cover SHALL be added to the residue. A confirmation covers only the items listed in the message it answers; right before running each agreed command the skill SHALL look it up again with `candidates` and `acts-on`, and when anything differs from what was shown it SHALL NOT run it and SHALL ask again.
+
+#### Scenario: The user names the action outright
+
+- **WHEN** the user says "clean row 1" and row 1 has a runnable command
+- **THEN** the skill shows the confirmation format with that command and its reason, and runs nothing until the user answers
+
+#### Scenario: One of two agreed commands fails
+
+- **WHEN** the user agrees to two items and the second command fails
+- **THEN** the report states the first as done with the free space before and after, lists the second under what was not done with its error, and says how to undo the first
+
+##### Example: the branch of each action
+
+| Action | Branch |
+| ------ | ------ |
+| measuring, looking up, writing a record | run, then report |
+| the cleaning command of a row | confirm |
+| online-only | confirm |
+| deleting local snapshots | confirm |

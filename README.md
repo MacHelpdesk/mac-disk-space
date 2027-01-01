@@ -4,7 +4,7 @@
 
 與 [`mac-dropbox-fix`](https://github.com/MacHelpdesk/mac-dropbox-fix)、[`mac-timemachine-fix`](https://github.com/MacHelpdesk/mac-timemachine-fix) 同一個系列：先量測，再判讀，最後才動手。
 
-> **狀態：v0.5.0。** `snapshot-clear` skill 還沒有從頭到尾實跑過，它用的刪除指令手動看過兩次（macOS 27.4）。 `probe` 在實機上跑過三次，`sizes` 四次（最近一次是 0.5.0，macOS 27.4）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑三次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
+> **狀態：v0.6.0。** 確認與回報照 [Foresay](https://github.com/kiki830621/foresay)：收不回的動作先列固定的確認格式，做完回報實際結果與復原方式；這套格式還沒有實跑過。 `snapshot-clear` skill 還沒有從頭到尾實跑過，它用的刪除指令手動看過兩次（macOS 27.4）。 `probe` 在實機上跑過三次，`sizes` 四次（最近一次是 0.5.0，macOS 27.4）；`online-only` 的機制在 iCloud 雲碟與 Dropbox 各實測一個測試檔。`disk-space-measure` agent 實跑三次，仍是未驗證（權限提示的次數沒有量到）。知識庫每一筆都是 `unverified`，候選清單裡的清理指令沒有由這個 skill 在實機上執行過。見〈驗證到哪裡〉。
 
 ## 它解決什麼
 

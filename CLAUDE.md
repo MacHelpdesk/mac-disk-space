@@ -35,10 +35,11 @@ MacHelpdesk 系列的磁碟空間工具。整個系列共用的規則（公開 r
 
 ## 狀態
 
-0.5.0。需求與決定在 MacHelpdesk/mac-helpdesk#9 與 MacHelpdesk/mac-disk-space#1、#3、#17、#19，主規格在 `docs/spectra/specs/`。每週背景量測與通知（#9 的決定 6–8）是之後另一個 change，會重用 `disk-space.sh probe`。
+0.6.0。需求與決定在 MacHelpdesk/mac-helpdesk#9 與 MacHelpdesk/mac-disk-space#1、#3、#17、#19、#24，主規格在 `docs/spectra/specs/`。每週背景量測與通知（#9 的決定 6–8）是之後另一個 change，會重用 `disk-space.sh probe`。
 
 ## 這個工具特有的
 
+- **確認與回報照 Foresay（#24）。** 要不要確認看能不能復原，不看大小；會改動東西的動作都走確認，沒有「請求本身就是確認」的動作。確認與回報都要寫「要你自己確認的」，回報寫實際結果與復原方式。新增會改動東西的動作時，〈會改動東西的動作〉、〈先問〉、〈復原方式〉三張表一起加；`tests/test_confirmation.sh` 會檢查。
 - **能不能重建逐項判定。** 候選清單只決定「要量哪裡」，不決定「可以刪」。每一項都要說明刪了會失去什麼。
 - **雲端同步資料夾（Dropbox、OneDrive、Google Drive、iCloud 雲碟）不屬於可重建。** 本機刪除會同步刪掉雲端；能做的只有改成僅線上，且要先問。
 - **可釋放量估不出時照實寫「無法估計」。** APFS clone 與本機快照讓「刪了能拿回多少」常常無法事前得知；清前清後各量一次 `df`。
